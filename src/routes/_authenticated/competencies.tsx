@@ -5,7 +5,7 @@ import { Download, FileUp, History, Plus, Search } from "lucide-react";
 import Papa from "papaparse";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
-import { myAccessQuery, structureQuery, type AppRole } from "@/lib/curriculum";
+import { myAccessQuery, structureQuery } from "@/lib/curriculum";
 import {
   COMPETENCY_STATUSES,
   allowedCompetencyTransitions,

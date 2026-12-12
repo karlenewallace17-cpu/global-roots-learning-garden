@@ -40,6 +40,11 @@ function Dashboard() {
           <span className="font-display text-lg font-semibold">Curriculum dashboard</span>
         </div>
         <div className="flex items-center gap-3 text-sm">
+          {me.roles.length > 0 && (
+            <Button asChild variant="ghost" size="sm">
+              <Link to="/competencies">Competency management</Link>
+            </Button>
+          )}
           <span className="text-muted-foreground">{me.profile?.display_name ?? me.email}</span>
           <Button variant="outline" size="sm" onClick={signOut}>Sign out</Button>
         </div>

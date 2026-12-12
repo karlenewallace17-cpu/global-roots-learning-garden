@@ -44,7 +44,7 @@ export function CompetencyImport({ open, onOpenChange, levels, investigations, e
         const parsed: unknown = JSON.parse(source);
         if (Array.isArray(parsed)) raw = parsed;
         else if (typeof parsed === "object" && parsed !== null && "competencies" in parsed) {
-          const rows = (parsed as { competencies: unknown }).competencies;
+          const rows = parsed.competencies;
           if (!Array.isArray(rows)) throw new Error("The competencies property must be an array");
           raw = rows;
         } else throw new Error("JSON must be an array or an object with a competencies array");
