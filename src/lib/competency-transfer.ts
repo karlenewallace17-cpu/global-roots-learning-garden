@@ -1,12 +1,13 @@
-import type { Competency, CompetencyInput, KeloInput, StandardInput, VerificationStatus } from "./competencies";
+import { toMappingType, weekMappingProblems, type Competency, type CompetencyInput, type KeloInput, type StandardInput, type VerificationStatus, type WeekMappingInput } from "./competencies";
+import { BRIGHTSTEP_COLUMNS, BRIGHTSTEP_LEVELS } from "./brightsteps";
 import type { Investigation, Level } from "./curriculum";
 import { nearDuplicates } from "./near-duplicates";
 
 export const COMPETENCY_EXPORT_FIELDS = [
   "identifier", "level_code", "domain_number", "investigation_number", "week_number", "observable_objective",
   "vocabulary_primary_label", "vocabulary_primary", "vocabulary_secondary_label", "vocabulary_secondary",
-  "suggested_activities", "differentiation", "brightstep_1", "brightstep_2", "brightstep_3", "brightstep_4",
-  "brightstep_5", "standards_json", "kelo_mappings_json",
+  "suggested_activities", "differentiation", "brightstep_0", "brightstep_1", "brightstep_2", "brightstep_3",
+  "brightstep_4", "standards_json", "kelo_mappings_json", "week_mappings_json",
 ] as const;
 
 export interface ImportEntry {
@@ -53,7 +54,7 @@ function verification(value: unknown): VerificationStatus {
   return text(value).toLowerCase() === "verified" ? "verified" : "unverified";
 }
 
-function arrayValue(record: Map<string, unknown>, key: "standards" | "kelo_mappings"): unknown[] {
+function arrayValue(record: Map<string, unknown>, key: "standards" | "kelo_mappings" | "week_mappings"): unknown[] {
   const direct = record.get(key);
   if (Array.isArray(direct)) return direct;
   const serialised = record.get(`${key}_json`);
@@ -116,6 +117,31 @@ function parseKelo(value: unknown[]): { items: KeloInput[]; errors: string[] } {
   return { items, errors };
 }
 
+function parseWeekMappings(value: unknown[]): { items: WeekMappingInput[]; errors: string[] } {
+  const items: WeekMappingInput[] = [];
+  const errors: string[] = [];
+  value.forEach((entry, index) => {
+    const item = objectValue(entry);
+    const week = integer(item.get("week_number"));
+    const type = text(item.get("mapping_type")).toLowerCase() || "revisit";
+    if (week === null) errors.push(`revisit week ${index + 1} needs a week_number`);
+    if (type !== toMappingType(type)) errors.push(`revisit week ${index + 1} mapping_type must be revisit, reinforce or assess`);
+    items.push({ week_number: week ?? 0, mapping_type: toMappingType(type), note: text(item.get("note")) || null });
+  });
+  return { items, errors };
+}
+
+/**
+ * Files use brightstep_0 … brightstep_4 (BrightSteps levels 0–4). Older files used
+ * brightstep_1 … brightstep_5 for the same five descriptors; a file is read the new way
+ * whenever it has a brightstep_0 column.
+ */
+function brightstepValues(record: Map<string, unknown>): Pick<CompetencyInput, "brightstep_1" | "brightstep_2" | "brightstep_3" | "brightstep_4" | "brightstep_5"> {
+  const offset = record.has("brightstep_0") ? 0 : 1;
+  const value = (level: number) => text(record.get(`brightstep_${level + offset}`));
+  return { brightstep_1: value(0), brightstep_2: value(1), brightstep_3: value(2), brightstep_4: value(3), brightstep_5: value(4) };
+}
+
 export function validateCompetencyImport(
   raw: unknown[],
   levels: Level[],
@@ -166,13 +192,27 @@ export function validateCompetencyImport(
       errors.push(error instanceof Error ? error.message : "kelo_mappings_json is invalid");
     }
 
+    let weekMappings: WeekMappingInput[] = [];
+    try {
+      const parsed = parseWeekMappings(arrayValue(record, "week_mappings"));
+      weekMappings = parsed.items;
+      errors.push(...parsed.errors);
+      if (!parsed.errors.length && week !== null) errors.push(...weekMappingProblems(week, weekMappings));
+    } catch (error) {
+      errors.push(error instanceof Error ? error.message : "week_mappings_json is invalid");
+    }
+
     const requiredFields = [
       "observable_objective", "vocabulary_primary_label", "vocabulary_primary", "vocabulary_secondary_label",
-      "vocabulary_secondary", "suggested_activities", "differentiation", "brightstep_1", "brightstep_2",
-      "brightstep_3", "brightstep_4", "brightstep_5",
+      "vocabulary_secondary", "suggested_activities", "differentiation",
     ] as const;
     requiredFields.forEach((field) => {
       if (!text(record.get(field))) errors.push(`${field} is required`);
+    });
+    const steps = brightstepValues(record);
+    const offset = record.has("brightstep_0") ? 0 : 1;
+    BRIGHTSTEP_LEVELS.forEach((level) => {
+      if (!steps[BRIGHTSTEP_COLUMNS[level]]) errors.push(`brightstep_${level + offset} (BrightSteps level ${level}) is required`);
     });
     const data: CompetencyInput = {
       identifier,
@@ -187,13 +227,10 @@ export function validateCompetencyImport(
       vocabulary_secondary: text(record.get("vocabulary_secondary")),
       suggested_activities: text(record.get("suggested_activities")),
       differentiation: text(record.get("differentiation")),
-      brightstep_1: text(record.get("brightstep_1")),
-      brightstep_2: text(record.get("brightstep_2")),
-      brightstep_3: text(record.get("brightstep_3")),
-      brightstep_4: text(record.get("brightstep_4")),
-      brightstep_5: text(record.get("brightstep_5")),
+      ...steps,
       standards,
       kelo_mappings: mappings,
+      week_mappings: weekMappings,
     };
     entries.push({ rowNumber, identifier: identifier || `Row ${rowNumber}`, data: errors.length ? null : data, errors, warnings: [] });
   });
@@ -250,11 +287,11 @@ export function toCompetencyExportData(items: Competency[], levels: Level[]) {
     vocabulary_secondary: item.vocabulary_secondary,
     suggested_activities: item.suggested_activities,
     differentiation: item.differentiation,
-    brightstep_1: item.brightstep_1,
-    brightstep_2: item.brightstep_2,
-    brightstep_3: item.brightstep_3,
-    brightstep_4: item.brightstep_4,
-    brightstep_5: item.brightstep_5,
+    brightstep_0: item.brightstep_1,
+    brightstep_1: item.brightstep_2,
+    brightstep_2: item.brightstep_3,
+    brightstep_3: item.brightstep_4,
+    brightstep_4: item.brightstep_5,
     status: item.status,
     standards: item.competency_standards.map((standard) => ({
       framework: standard.framework,
@@ -271,6 +308,11 @@ export function toCompetencyExportData(items: Competency[], levels: Level[]) {
       verification_status: mapping.verification_status,
       notes: mapping.notes,
     })),
+    week_mappings: item.competency_week_mappings.map((mapping) => ({
+      week_number: mapping.week_number,
+      mapping_type: mapping.mapping_type,
+      note: mapping.note,
+    })),
   }));
 }
 
@@ -279,8 +321,10 @@ export function toCompetencyCsvRows(items: Competency[], levels: Level[]) {
     ...item,
     standards_json: JSON.stringify(item.standards),
     kelo_mappings_json: JSON.stringify(item.kelo_mappings),
+    week_mappings_json: JSON.stringify(item.week_mappings),
     standards: undefined,
     kelo_mappings: undefined,
+    week_mappings: undefined,
     status: undefined,
   }));
 }

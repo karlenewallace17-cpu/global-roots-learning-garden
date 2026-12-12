@@ -189,12 +189,28 @@ describe("calendar", () => {
   });
 });
 
+describe("revisit weeks in the calendar", () => {
+  it("counts and lists competencies revisited in a week", async () => {
+    const user = userEvent.setup();
+    const client = seeded(["reviewer"]);
+    client.setQueryData(competenciesQuery.queryKey, [
+      competency({ id: "c-9", identifier: "EXP-009", week_number: 1, competency_week_mappings: [
+        { id: "m-1", competency_id: "c-9", investigation_number: 2, week_number: 5, mapping_type: "assess", note: "End of unit", created_by: null, created_at: "" },
+      ] }),
+    ]);
+    renderPage(CalendarRoute, "/calendar", client);
+    expect(await screen.findByRole("button", { name: "Open week 5" })).toHaveTextContent("0 competencies + 1 revisited");
+    await user.click(screen.getByRole("button", { name: "Open week 5" }));
+    expect(await screen.findByText(/Assess from week 1: End of unit/)).toBeInTheDocument();
+  });
+});
+
 describe("BrightSteps rubric", () => {
   it("shows descriptors under levels 0 to 4", async () => {
     renderPage(RubricRoute, "/rubric", seeded(["reviewer"]));
-    expect(await screen.findByRole("columnheader", { name: "Level 0" })).toBeInTheDocument();
-    expect(screen.getByRole("columnheader", { name: "Level 4" })).toBeInTheDocument();
-    expect(screen.queryByRole("columnheader", { name: "Level 5" })).not.toBeInTheDocument();
+    expect(await screen.findByRole("columnheader", { name: "Level 0 · Not Yet Observed" })).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Level 4 · Extending" })).toBeInTheDocument();
+    expect(screen.queryByRole("columnheader", { name: /Level 5/ })).not.toBeInTheDocument();
     expect(screen.getAllByText("Notices")).toHaveLength(2);
   });
 });

@@ -101,7 +101,8 @@ export function ContentForm({ open, onOpenChange, item, defaults, group, levels,
   const kinds = KINDS.filter((k) => !group || k.group === group || k.value === form.content_type);
   const inv = investigationForWeek(investigations, form.week_number);
   const weekCompetencies = useMemo(
-    () => competencies.filter((c) => c.level_id === form.level_id && c.week_number === form.week_number),
+    () => competencies.filter((c) => c.level_id === form.level_id
+      && (c.week_number === form.week_number || c.competency_week_mappings.some((m) => m.week_number === form.week_number))),
     [competencies, form.level_id, form.week_number],
   );
   const source = form.env.translation_of ? items.find((i) => i.id === form.env.translation_of) : undefined;
@@ -222,7 +223,7 @@ export function ContentForm({ open, onOpenChange, item, defaults, group, levels,
           </Field>
         ))}
         <fieldset className="space-y-2 rounded-xl border p-3">
-          <legend className="px-1 text-sm font-semibold">Linked competencies (this level and week)</legend>
+          <legend className="px-1 text-sm font-semibold">Linked competencies (this level and week, including revisits)</legend>
           {weekCompetencies.length === 0
             ? <p className="text-sm text-muted-foreground">No competencies are recorded for this level and week yet.</p>
             : weekCompetencies.map((c) => (

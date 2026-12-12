@@ -41,6 +41,7 @@ export function competency(overrides: Partial<Competency> = {}): Competency {
     updated_by: null,
     competency_standards: [],
     competency_kelo_mappings: [],
+    competency_week_mappings: [],
     ...overrides,
   };
 }

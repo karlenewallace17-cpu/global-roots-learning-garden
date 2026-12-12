@@ -263,6 +263,62 @@ export type Database = {
           },
         ]
       }
+      competency_week_mappings: {
+        Row: {
+          competency_id: string
+          created_at: string
+          created_by: string | null
+          id: string
+          investigation_number: number
+          mapping_type: string
+          note: string | null
+          week_number: number
+        }
+        ComputedFields: never
+        Insert: {
+          competency_id: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          investigation_number: number
+          mapping_type?: string
+          note?: string | null
+          week_number: number
+        }
+        Update: {
+          competency_id?: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          investigation_number?: number
+          mapping_type?: string
+          note?: string | null
+          week_number?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "competency_week_mappings_competency_id_fkey"
+            columns: ["competency_id"]
+            isOneToOne: false
+            referencedRelation: "competencies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "competency_week_mappings_investigation_number_fkey"
+            columns: ["investigation_number"]
+            isOneToOne: false
+            referencedRelation: "investigations"
+            referencedColumns: ["number"]
+          },
+          {
+            foreignKeyName: "competency_week_mappings_week_number_fkey"
+            columns: ["week_number"]
+            isOneToOne: false
+            referencedRelation: "weeks"
+            referencedColumns: ["number"]
+          },
+        ]
+      }
       content_items: {
         Row: {
           body: string | null

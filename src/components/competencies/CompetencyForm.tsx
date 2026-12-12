@@ -8,11 +8,16 @@ import {
   canEditCompetencies,
   canVerifySources,
   importCompetencies,
+  MAPPING_TYPES,
+  toMappingType,
+  weekMappingProblems,
   type Competency,
   type CompetencyInput,
   type KeloInput,
   type StandardInput,
+  type WeekMappingInput,
 } from "@/lib/competencies";
+import { BRIGHTSTEP_COLUMNS, BRIGHTSTEP_LEVELS, brightstepLabel } from "@/lib/brightsteps";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -70,6 +75,12 @@ function toInput(item: Competency): CompetencyInput {
       verification_status: mapping.verification_status,
       notes: mapping.notes,
     })),
+    week_mappings: item.competency_week_mappings.map((mapping) => ({
+      id: mapping.id,
+      week_number: mapping.week_number,
+      mapping_type: toMappingType(mapping.mapping_type),
+      note: mapping.note,
+    })),
   };
 }
 
@@ -79,7 +90,7 @@ function emptyInput(levels: Level[]): CompetencyInput {
     observable_objective: "", vocabulary_primary_label: "Language 1", vocabulary_primary: "",
     vocabulary_secondary_label: "Language 2", vocabulary_secondary: "", suggested_activities: "", differentiation: "",
     brightstep_1: "", brightstep_2: "", brightstep_3: "", brightstep_4: "", brightstep_5: "",
-    standards: [], kelo_mappings: [],
+    standards: [], kelo_mappings: [], week_mappings: [],
   };
 }
 
@@ -97,6 +108,14 @@ export function CompetencyForm({ open, onOpenChange, item, levels, investigation
 
   function updateStandard(index: number, patch: Partial<StandardInput>) {
     set("standards", form.standards.map((standard, position) => position === index ? { ...standard, ...patch } : standard));
+  }
+
+  function updateWeekMapping(index: number, patch: Partial<WeekMappingInput>) {
+    set("week_mappings", form.week_mappings.map((mapping, position) => position === index ? { ...mapping, ...patch } : mapping));
+  }
+
+  function investigationOf(week: number): number {
+    return investigations.find((investigation) => week >= investigation.start_week && week <= investigation.end_week)?.number ?? 1;
   }
 
   function updateKelo(index: number, patch: Partial<KeloInput>) {
@@ -144,15 +163,40 @@ export function CompetencyForm({ open, onOpenChange, item, levels, investigation
       const { error } = await query;
       if (error) throw new Error(error.message);
     }
+    const weekIds = form.week_mappings.flatMap((mapping) => mapping.id ? [mapping.id] : []);
+    const removedWeeks = item.competency_week_mappings.filter((mapping) => !weekIds.includes(mapping.id)).map((mapping) => mapping.id);
+    if (removedWeeks.length) {
+      const { error } = await supabase.from("competency_week_mappings").delete().in("id", removedWeeks);
+      if (error) throw new Error(error.message);
+    }
+    for (const mapping of form.week_mappings) {
+      const values = {
+        competency_id: competencyId,
+        week_number: mapping.week_number,
+        investigation_number: investigationOf(mapping.week_number),
+        mapping_type: mapping.mapping_type,
+        note: mapping.note?.trim() || null,
+      };
+      const query = mapping.id
+        ? supabase.from("competency_week_mappings").update(values).eq("id", mapping.id)
+        : supabase.from("competency_week_mappings").insert(values);
+      const { error } = await query;
+      if (error) throw new Error(error.message);
+    }
   }
 
   async function save() {
+    const weekProblems = weekMappingProblems(form.week_number, form.week_mappings);
+    if (weekProblems.length) {
+      toast.error(`Revisit weeks: ${weekProblems.join("; ")}`);
+      return;
+    }
     setBusy(true);
     try {
       if (!item) {
         await importCompetencies([{ ...form, identifier: form.identifier.trim() }]);
       } else {
-        const { standards: _standards, kelo_mappings: _mappings, ...core } = form;
+        const { standards: _standards, kelo_mappings: _mappings, week_mappings: _weeks, ...core } = form;
         const { error } = await supabase.from("competencies").update({ ...core, identifier: core.identifier.trim() }).eq("id", item.id);
         if (error) throw new Error(error.message);
         await syncReferences(item.id);
@@ -176,11 +220,12 @@ export function CompetencyForm({ open, onOpenChange, item, levels, investigation
           <DialogDescription>All content remains subject to role-based review and source verification.</DialogDescription>
         </DialogHeader>
         <Tabs defaultValue="core">
-          <TabsList className="grid w-full grid-cols-4">
+          <TabsList className="grid w-full grid-cols-5">
             <TabsTrigger value="core">Competency</TabsTrigger>
             <TabsTrigger value="brightsteps">BrightSteps 0–4</TabsTrigger>
             <TabsTrigger value="standards">Standards ({form.standards.length})</TabsTrigger>
             <TabsTrigger value="kelo">KELO ({form.kelo_mappings.length})</TabsTrigger>
+            <TabsTrigger value="weeks">Revisit weeks ({form.week_mappings.length})</TabsTrigger>
           </TabsList>
           <TabsContent value="core" className="space-y-5 pt-4">
             <div className="grid gap-4 md:grid-cols-2">
@@ -202,9 +247,9 @@ export function CompetencyForm({ open, onOpenChange, item, levels, investigation
           </TabsContent>
           <TabsContent value="brightsteps" className="space-y-4 pt-4">
             <p className="text-sm text-muted-foreground">Enter all five observable BrightSteps descriptors, from level 0 to level 4.</p>
-            {([1, 2, 3, 4, 5] as const).map((step) => {
-              const key = `brightstep_${step}` as const;
-              return <Field key={key} label={`BrightSteps level ${step - 1}`}><Textarea disabled={!canEdit} required rows={3} value={form[key]} onChange={(event) => set(key, event.target.value)} /></Field>;
+            {BRIGHTSTEP_LEVELS.map((level) => {
+              const key = BRIGHTSTEP_COLUMNS[level];
+              return <Field key={key} label={brightstepLabel(level)}><Textarea disabled={!canEdit} required rows={3} value={form[key]} onChange={(event) => set(key, event.target.value)} /></Field>;
             })}
           </TabsContent>
           <TabsContent value="standards" className="space-y-4 pt-4">
@@ -239,6 +284,19 @@ export function CompetencyForm({ open, onOpenChange, item, levels, investigation
               </div>
             ))}
             {canEdit && <Button type="button" variant="outline" onClick={() => set("kelo_mappings", [...form.kelo_mappings, { activity_reference: "", activity_title: null, activity_url: null, verification_status: "unverified", notes: null }])}><Plus />Add KELO mapping</Button>}
+          </TabsContent>
+          <TabsContent value="weeks" className="space-y-4 pt-4">
+            <p className="text-sm text-muted-foreground">Week {form.week_number} is this competency's main week. Add other weeks where it is revisited, reinforced or assessed; the competency is not copied.</p>
+            {form.week_mappings.map((mapping, index) => (
+              <div key={mapping.id ?? `new-${index}`} className="grid gap-3 rounded-xl border p-4 md:grid-cols-[8rem_10rem_1fr_auto] md:items-end">
+                <Field label="Week"><Select disabled={!canEdit} value={String(mapping.week_number)} onValueChange={(value) => updateWeekMapping(index, { week_number: Number(value) })}><SelectTrigger aria-label={`Revisit week ${index + 1}`}><SelectValue /></SelectTrigger><SelectContent>{Array.from({ length: 36 }, (_, k) => k + 1).filter((week) => week !== form.week_number).map((week) => <SelectItem key={week} value={String(week)}>Week {week}</SelectItem>)}</SelectContent></Select></Field>
+                <Field label="Purpose"><Select disabled={!canEdit} value={mapping.mapping_type} onValueChange={(value) => updateWeekMapping(index, { mapping_type: toMappingType(value) })}><SelectTrigger aria-label={`Purpose ${index + 1}`}><SelectValue /></SelectTrigger><SelectContent>{MAPPING_TYPES.map((type) => <SelectItem key={type.value} value={type.value}>{type.label}</SelectItem>)}</SelectContent></Select></Field>
+                <Field label="Note"><Input disabled={!canEdit} value={mapping.note ?? ""} onChange={(event) => updateWeekMapping(index, { note: event.target.value || null })} /></Field>
+                {canEdit && <Button type="button" variant="outline" size="sm" aria-label={`Remove revisit week ${mapping.week_number}`} onClick={() => set("week_mappings", form.week_mappings.filter((_, position) => position !== index))}><Trash2 /></Button>}
+                <p className="text-xs text-muted-foreground md:col-span-4">Investigation {investigationOf(mapping.week_number)}</p>
+              </div>
+            ))}
+            {canEdit && <Button type="button" variant="outline" onClick={() => { const used = new Set([form.week_number, ...form.week_mappings.map((m) => m.week_number)]); const next = Array.from({ length: 36 }, (_, k) => k + 1).find((week) => !used.has(week)) ?? 1; set("week_mappings", [...form.week_mappings, { week_number: next, mapping_type: "revisit", note: null }]); }}><Plus />Add revisit week</Button>}
           </TabsContent>
         </Tabs>
         {(canEdit || (item && canVerify)) && <div className="flex justify-end border-t pt-4"><Button disabled={busy} onClick={save}>{busy ? "Saving…" : item ? "Save changes" : "Add as draft"}</Button></div>}
