@@ -8,8 +8,10 @@ import { supabase } from "@/integrations/supabase/client";
 import { contentQuery, myAccessQuery, structureQuery } from "@/lib/curriculum";
 import { competenciesQuery } from "@/lib/competencies";
 import { canEditContent } from "@/lib/content";
-import { EXPORT_FIELDS, rowsFromJson, toExportRows, validateImport, type ImportRow } from "@/lib/transfer";
-import { StudioLayout, download } from "@/components/studio/StudioLayout";
+import { EXPORT_FIELDS, toExportRows, validateImport, type ImportRow } from "@/lib/transfer";
+import { downloadFile } from "@/lib/download";
+import { parseImportFile } from "@/lib/import-file";
+import { StudioLayout } from "@/components/studio/StudioLayout";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
@@ -52,14 +54,7 @@ function TransferPage() {
     setBusy(true);
     try {
       const source = await file.text();
-      let raw: unknown[];
-      if (file.name.toLowerCase().endsWith(".json")) raw = rowsFromJson(source);
-      else {
-        const parsed = Papa.parse<Record<string, unknown>>(source, { header: true, skipEmptyLines: true });
-        if (parsed.errors.length) throw new Error(parsed.errors.map((e) => e.message).join("; "));
-        raw = parsed.data;
-      }
-      if (!raw.length) throw new Error("The file contains no rows");
+      const raw = parseImportFile(file.name, source, "items", "content");
       const v = validateImport(raw, s.levels, {
         existing: items,
         investigations: s.investigations,
@@ -103,16 +98,16 @@ function TransferPage() {
         <h2 className="text-xl font-semibold">Export</h2>
         <p className="text-sm text-muted-foreground">{items.length} content items.</p>
         <div className="flex flex-wrap gap-2">
-          <Button variant="outline" disabled={!items.length} onClick={() => download(Papa.unparse({ fields: [...EXPORT_FIELDS], data: toExportRows(items, s.levels) }), `global-roots-content-${today()}.csv`, "text/csv")}><Download />Export CSV</Button>
-          <Button variant="outline" disabled={!items.length} onClick={() => download(JSON.stringify({ items: toExportRows(items, s.levels) }, null, 2), `global-roots-content-${today()}.json`, "application/json")}><Download />Export JSON</Button>
+          <Button variant="outline" disabled={!items.length} onClick={() => downloadFile(Papa.unparse({ fields: [...EXPORT_FIELDS], data: toExportRows(items, s.levels) }), `global-roots-content-${today()}.csv`, "text/csv")}><Download />Export CSV</Button>
+          <Button variant="outline" disabled={!items.length} onClick={() => downloadFile(JSON.stringify({ items: toExportRows(items, s.levels) }, null, 2), `global-roots-content-${today()}.json`, "application/json")}><Download />Export JSON</Button>
         </div>
       </section>
       {canImport && (
         <section className="space-y-4 rounded-2xl border bg-card p-5">
           <h2 className="text-xl font-semibold">Import</h2>
           <div className="flex flex-wrap gap-2">
-            <Button variant="outline" size="sm" onClick={() => download(Papa.unparse({ fields: [...EXPORT_FIELDS], data: [] }), "global-roots-content-template.csv", "text/csv")}><Download />CSV template</Button>
-            <Button variant="outline" size="sm" onClick={() => download(JSON.stringify({ items: [] }, null, 2), "global-roots-content-template.json", "application/json")}><Download />JSON template</Button>
+            <Button variant="outline" size="sm" onClick={() => downloadFile(Papa.unparse({ fields: [...EXPORT_FIELDS], data: [] }), "global-roots-content-template.csv", "text/csv")}><Download />CSV template</Button>
+            <Button variant="outline" size="sm" onClick={() => downloadFile(JSON.stringify({ items: [] }, null, 2), "global-roots-content-template.json", "application/json")}><Download />JSON template</Button>
           </div>
           <p className="text-xs text-muted-foreground">
             Columns: level_code ({s.levels.map((l) => l.code).join(", ")}), week_number 1–36, content_type, language en/es, day 1–5 for daily plans, title, summary,

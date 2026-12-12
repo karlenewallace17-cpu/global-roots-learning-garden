@@ -8,7 +8,8 @@ import {
   serializeBody,
   validateFields,
 } from "@/lib/content";
-import { rowsFromJson, toExportRows, validateImport } from "@/lib/transfer";
+import { toExportRows, validateImport } from "@/lib/transfer";
+import { parseImportFile } from "@/lib/import-file";
 import { brightstep, BRIGHTSTEP_LEVELS } from "@/lib/brightsteps";
 import { competency, contentItem as item, envelope as env, investigations, levels } from "./fixtures";
 
@@ -130,10 +131,11 @@ describe("content import", () => {
     expect(r.skipped).toEqual(["Row 1: duplicate of existing content"]);
   });
 
-  it("reads JSON arrays or objects with an items array", () => {
-    expect(rowsFromJson("[1]")).toEqual([1]);
-    expect(rowsFromJson('{"items":[2]}')).toEqual([2]);
-    expect(() => rowsFromJson('{"x":1}')).toThrow(/items array/);
+  it("reads studio files: JSON items, one-column CSV, and explains empty files", () => {
+    expect(parseImportFile("x.json", '{"items":[{"a":1}]}', "items", "content")).toEqual([{ a: 1 }]);
+    expect(parseImportFile("x.csv", "title\nA\n", "items", "content")).toEqual([{ title: "A" }]);
+    expect(() => parseImportFile("x.csv", "", "items", "content")).toThrow("The file contains no content rows");
+    expect(() => parseImportFile("x.json", '{"x":1}', "items", "content")).toThrow("JSON must be an array or an object with a items array");
   });
 });
 

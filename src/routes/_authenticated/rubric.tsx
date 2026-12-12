@@ -6,7 +6,8 @@ import { Download } from "lucide-react";
 import { myAccessQuery, structureQuery } from "@/lib/curriculum";
 import { competenciesQuery } from "@/lib/competencies";
 import { BRIGHTSTEP_LEVELS, brightstep } from "@/lib/brightsteps";
-import { StudioLayout, download } from "@/components/studio/StudioLayout";
+import { StudioLayout } from "@/components/studio/StudioLayout";
+import { downloadFile } from "@/lib/download";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -44,7 +45,7 @@ function RubricPage() {
       observable_objective: c.observable_objective,
       ...Object.fromEntries(BRIGHTSTEP_LEVELS.map((n) => [`brightsteps_level_${n}`, brightstep(c, n)])),
     }));
-    download(Papa.unparse(data), `brightsteps-${levelName.toLowerCase().replace(/\s+/g, "-")}.csv`, "text/csv");
+    downloadFile(Papa.unparse(data), `brightsteps-${levelName.toLowerCase().replace(/\s+/g, "-")}.csv`, "text/csv");
   }
 
   return (

@@ -205,15 +205,3 @@ export function validateImport(
   });
   return { rows, errors, skipped };
 }
-
-
-/** Accepts a JSON array, or an object with an `items` (or `content`) array. */
-export function rowsFromJson(source: string): unknown[] {
-  const parsed: unknown = JSON.parse(source);
-  if (Array.isArray(parsed)) return parsed;
-  if (typeof parsed === "object" && parsed !== null) {
-    const list = "items" in parsed ? parsed.items : "content" in parsed ? parsed.content : undefined;
-    if (Array.isArray(list)) return list;
-  }
-  throw new Error("JSON must be an array or an object with an items array");
-}
