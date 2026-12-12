@@ -1,6 +1,6 @@
 {
   // Cloudflare Workers settings for independent hosting.
-  // Nitro (via @lovable.dev/vite-tanstack-config) merges this file into the
+  // Nitro (configured in vite.config.ts) merges this file into the
   // generated .output/server/wrangler.json at build time.
   "name": "global-roots-learning-garden",
   "compatibility_date": "2025-11-01",
