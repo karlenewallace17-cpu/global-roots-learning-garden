@@ -3,7 +3,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { Pencil, Plus } from "lucide-react";
 import { contentQuery, myAccessQuery, structureQuery, type ContentItem, type Investigation } from "@/lib/curriculum";
-import { competenciesQuery } from "@/lib/competencies";
+import { competenciesQuery, mappingTypeLabel } from "@/lib/competencies";
 import { DAYS, DAY_LABELS, LANGUAGES, canEditContent, itemsAt, kindDef, parseBody, type Lang } from "@/lib/content";
 import { StudioLayout } from "@/components/studio/StudioLayout";
 import { ContentForm, type ContentDefaults } from "@/components/studio/ContentForm";
@@ -35,7 +35,7 @@ function dailyOf(week: ContentItem[], day: number): ContentItem | undefined {
   return week.find((i) => i.content_type === "daily_plan" && parseBody(i.body).day === day);
 }
 
-function WeekCell({ week, items, competencyCount, onOpen }: { week: number; items: ContentItem[]; competencyCount: number; onOpen: () => void }) {
+function WeekCell({ week, items, competencyCount, revisitCount, onOpen }: { week: number; items: ContentItem[]; competencyCount: number; revisitCount: number; onOpen: () => void }) {
   const weekly = items.find((i) => i.content_type === "weekly_plan");
   const days = DAYS.filter((d) => dailyOf(items, d)).length;
   const others = items.filter((i) => i.content_type !== "weekly_plan" && i.content_type !== "daily_plan").length;
@@ -45,7 +45,7 @@ function WeekCell({ week, items, competencyCount, onOpen }: { week: number; item
       <p className="font-display text-base font-bold">Week {week}</p>
       <p>{weekly ? `Weekly plan: ${weekly.status.replace("_", " ")}` : "No weekly plan"}</p>
       <p>{days}/5 daily plans</p>
-      <p className="text-muted-foreground">{competencyCount} competencies · {others} activities & resources</p>
+      <p className="text-muted-foreground">{competencyCount} competencies{revisitCount ? ` + ${revisitCount} revisited` : ""} · {others} activities & resources</p>
     </button>
   );
 }
@@ -64,6 +64,8 @@ function CalendarPage() {
   const terms = [1, 2, 3];
   const weekItems = (w: number) => itemsAt(items, { level_id: levelId, week_number: w, lang });
   const weekComps = (w: number) => competencies.filter((c) => c.level_id === levelId && c.week_number === w);
+  const weekRevisits = (w: number) => competencies.flatMap((c) =>
+    c.level_id === levelId ? c.competency_week_mappings.filter((m) => m.week_number === w).map((m) => ({ c, m })) : []);
   const open = openWeek === null ? [] : weekItems(openWeek);
 
   function edit(item: ContentItem | null, content_type: string, day: number | null = null) {
@@ -92,7 +94,7 @@ function CalendarPage() {
                 <p className="text-sm font-semibold">Investigation {inv.number}{inv.title ? `: ${inv.title}` : ""}</p>
                 <div className="grid gap-2">
                   {Array.from({ length: inv.end_week - inv.start_week + 1 }, (_, k) => inv.start_week + k).map((w) => (
-                    <WeekCell key={w} week={w} items={weekItems(w)} competencyCount={weekComps(w).length} onOpen={() => setOpenWeek(w)} />
+                    <WeekCell key={w} week={w} items={weekItems(w)} competencyCount={weekComps(w).length} revisitCount={weekRevisits(w).length} onOpen={() => setOpenWeek(w)} />
                   ))}
                 </div>
               </div>
@@ -130,6 +132,7 @@ function CalendarPage() {
               <div className="space-y-1">
                 <h3 className="font-semibold">Competencies this week ({weekComps(openWeek).length})</h3>
                 {weekComps(openWeek).map((c) => <p key={c.id} className="text-xs"><strong>{c.identifier}</strong> — {c.observable_objective}</p>)}
+                {weekRevisits(openWeek).map(({ c, m }) => <p key={m.id} className="text-xs"><strong>{c.identifier}</strong> <span className="text-muted-foreground">({mappingTypeLabel(m.mapping_type)} from week {c.week_number}{m.note ? `: ${m.note}` : ""})</span> — {c.observable_objective}</p>)}
                 <Link to="/competencies" className="text-xs text-secondary hover:underline">Open competency management</Link>
               </div>
             </div>

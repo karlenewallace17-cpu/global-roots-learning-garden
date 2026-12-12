@@ -46,12 +46,19 @@ export interface KindDef {
 
 const ACTIVITY_FIELDS: FieldDef[] = [
   { key: "learning_goal", label: "Learning goal", multiline: true, required: true },
+  { key: "science", label: "Science", multiline: true },
+  { key: "technology", label: "Technology", multiline: true },
+  { key: "engineering", label: "Engineering", multiline: true },
+  { key: "mathematics", label: "Mathematics", multiline: true },
+  { key: "robotics", label: "Robotics", multiline: true },
+  { key: "ai_connection", label: "AI connection", multiline: true },
   { key: "materials", label: "Materials", multiline: true },
   { key: "steps", label: "Steps", multiline: true, required: true },
   { key: "safety", label: "Safety and supervision", multiline: true },
   { key: "duration", label: "Duration" },
   { key: "differentiation", label: "Differentiation", multiline: true },
   { key: "extension", label: "Extension", multiline: true },
+  { key: "kelo_activity_reference", label: "KELO SkillRacer activity reference" },
 ];
 
 export const KINDS: KindDef[] = [

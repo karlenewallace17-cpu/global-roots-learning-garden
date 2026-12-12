@@ -5,7 +5,7 @@ import Papa from "papaparse";
 import { Download } from "lucide-react";
 import { myAccessQuery, structureQuery } from "@/lib/curriculum";
 import { competenciesQuery } from "@/lib/competencies";
-import { BRIGHTSTEP_LEVELS, brightstep } from "@/lib/brightsteps";
+import { BRIGHTSTEP_LABELS, BRIGHTSTEP_LEVELS, brightstep, brightstepLabel } from "@/lib/brightsteps";
 import { StudioLayout } from "@/components/studio/StudioLayout";
 import { downloadFile } from "@/lib/download";
 import { Button } from "@/components/ui/button";
@@ -43,7 +43,7 @@ function RubricPage() {
       domain_number: c.domain_number,
       week_number: c.week_number,
       observable_objective: c.observable_objective,
-      ...Object.fromEntries(BRIGHTSTEP_LEVELS.map((n) => [`brightsteps_level_${n}`, brightstep(c, n)])),
+      ...Object.fromEntries(BRIGHTSTEP_LEVELS.map((n) => [`level_${n}_${BRIGHTSTEP_LABELS[n].toLowerCase().replace(/\s+/g, "_")}`, brightstep(c, n)])),
     }));
     downloadFile(Papa.unparse(data), `brightsteps-${levelName.toLowerCase().replace(/\s+/g, "-")}.csv`, "text/csv");
   }
@@ -54,7 +54,7 @@ function RubricPage() {
         <div>
           <p className="text-sm font-bold uppercase tracking-wider text-secondary">Levels 0–4</p>
           <h1 className="mt-1 text-3xl font-bold">BrightSteps rubric · {levelName}</h1>
-          <p className="mt-2 max-w-3xl text-muted-foreground">Each competency carries five observable descriptors, BrightSteps level 0 to level 4. Descriptors are written in the competency editor and follow its review workflow.</p>
+          <p className="mt-2 max-w-3xl text-muted-foreground">Each competency carries five observable descriptors: {BRIGHTSTEP_LEVELS.map((n) => `${n} ${BRIGHTSTEP_LABELS[n]}`).join(", ")}. Descriptors are written in the competency editor and follow its review workflow.</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <Select value={level} onValueChange={setLevel}><SelectTrigger className="w-52" aria-label="Level"><SelectValue /></SelectTrigger><SelectContent>{s.levels.map((l) => <SelectItem key={l.id} value={l.id}>{l.name}</SelectItem>)}</SelectContent></Select>
@@ -66,7 +66,7 @@ function RubricPage() {
       <section className="rounded-2xl border bg-card p-4">
         <p className="mb-3 text-sm text-muted-foreground">{rows.length} competencies</p>
         <Table>
-          <TableHeader><TableRow><TableHead>Competency</TableHead>{BRIGHTSTEP_LEVELS.map((n) => <TableHead key={n}>Level {n}</TableHead>)}</TableRow></TableHeader>
+          <TableHeader><TableRow><TableHead>Competency</TableHead>{BRIGHTSTEP_LEVELS.map((n) => <TableHead key={n}>{brightstepLabel(n)}</TableHead>)}</TableRow></TableHeader>
           <TableBody>
             {rows.map((c) => (
               <TableRow key={c.id}>

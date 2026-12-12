@@ -106,7 +106,7 @@ describe("validateCompetencyImport", () => {
     const result = validateCompetencyImport([importRow({ observable_objective: "", brightstep_3: "  " })], levels, investigations, []);
     const errors = result.entries[0]?.errors ?? [];
     expect(errors).toContain("observable_objective is required");
-    expect(errors).toContain("brightstep_3 is required");
+    expect(errors).toContain("brightstep_3 (BrightSteps level 2) is required");
   });
 
   it("will not mark a standard or KELO mapping verified without a source URL", () => {

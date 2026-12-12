@@ -8,9 +8,30 @@ export type VerificationStatus = Database["public"]["Enums"]["verification_statu
 export type CompetencyRecord = Tables<"competencies">;
 export type StandardRecord = Tables<"competency_standards">;
 export type KeloRecord = Tables<"competency_kelo_mappings">;
+export type WeekMappingRecord = Tables<"competency_week_mappings">;
 export type Competency = CompetencyRecord & {
   competency_standards: StandardRecord[];
   competency_kelo_mappings: KeloRecord[];
+  competency_week_mappings: WeekMappingRecord[];
+};
+
+export type MappingType = "revisit" | "reinforce" | "assess";
+export const MAPPING_TYPES: { value: MappingType; label: string }[] = [
+  { value: "revisit", label: "Revisit" },
+  { value: "reinforce", label: "Reinforce" },
+  { value: "assess", label: "Assess" },
+];
+export function toMappingType(value: string): MappingType {
+  return MAPPING_TYPES.find((m) => m.value === value)?.value ?? "revisit";
+}
+export function mappingTypeLabel(value: string): string {
+  return MAPPING_TYPES.find((m) => m.value === value)?.label ?? value;
+}
+export type WeekMappingInput = {
+  id?: string;
+  week_number: number;
+  mapping_type: MappingType;
+  note: string | null;
 };
 
 export type StandardInput = Pick<
@@ -41,7 +62,7 @@ export type CompetencyInput = Pick<
   | "brightstep_3"
   | "brightstep_4"
   | "brightstep_5"
-> & { standards: StandardInput[]; kelo_mappings: KeloInput[] };
+> & { standards: StandardInput[]; kelo_mappings: KeloInput[]; week_mappings: WeekMappingInput[] };
 
 export const COMPETENCY_STATUSES: { value: CompetencyStatus; label: string }[] = [
   { value: "draft", label: "Draft" },
@@ -87,13 +108,14 @@ export const competenciesQuery = queryOptions({
     const rows = await must(
       supabase
         .from("competencies")
-        .select("*, competency_standards(*), competency_kelo_mappings(*)")
+        .select("*, competency_standards(*), competency_kelo_mappings(*), competency_week_mappings(*)")
         .order("identifier"),
     );
     return rows.map((row) => ({
       ...row,
       competency_standards: row.competency_standards ?? [],
       competency_kelo_mappings: row.competency_kelo_mappings ?? [],
+      competency_week_mappings: (row.competency_week_mappings ?? []).toSorted((a, b) => a.week_number - b.week_number),
     }));
   },
 });
@@ -110,6 +132,20 @@ export const competencyHistoryQuery = (id: string) =>
           .order("created_at", { ascending: false }),
       ),
   });
+
+/** Problems with a competency's revisit weeks (main week, repeats, range). */
+export function weekMappingProblems(mainWeek: number, mappings: WeekMappingInput[]): string[] {
+  const problems: string[] = [];
+  const seen = new Set<number>();
+  for (const m of mappings) {
+    if (!Number.isInteger(m.week_number) || m.week_number < 1 || m.week_number > 36) problems.push("revisit weeks must be 1–36");
+    else if (m.week_number === mainWeek) problems.push(`week ${m.week_number} is already the main week`);
+    else if (seen.has(m.week_number)) problems.push(`week ${m.week_number} is listed twice`);
+    seen.add(m.week_number);
+    if (!MAPPING_TYPES.some((t) => t.value === m.mapping_type)) problems.push("revisit type must be revisit, reinforce or assess");
+  }
+  return [...new Set(problems)];
+}
 
 export async function importCompetencies(rows: CompetencyInput[]): Promise<number> {
   const { data, error } = await supabase.rpc("import_competencies", { payload: rows });
