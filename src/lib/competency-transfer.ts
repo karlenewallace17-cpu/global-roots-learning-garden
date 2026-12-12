@@ -1,5 +1,6 @@
 import type { Competency, CompetencyInput, KeloInput, StandardInput, VerificationStatus } from "./competencies";
 import type { Investigation, Level } from "./curriculum";
+import { nearDuplicates } from "./near-duplicates";
 
 export const COMPETENCY_EXPORT_FIELDS = [
   "identifier", "level_code", "domain_number", "investigation_number", "week_number", "observable_objective",
@@ -13,12 +14,15 @@ export interface ImportEntry {
   identifier: string;
   data: CompetencyInput | null;
   errors: string[];
+  /** Problems that don't block the import, such as a near-duplicate objective. */
+  warnings: string[];
 }
 
 export interface ImportValidation {
   entries: ImportEntry[];
   rows: CompetencyInput[];
   errorCount: number;
+  warningCount: number;
 }
 
 function text(value: unknown): string {
@@ -191,7 +195,7 @@ export function validateCompetencyImport(
       standards,
       kelo_mappings: mappings,
     };
-    entries.push({ rowNumber, identifier: identifier || `Row ${rowNumber}`, data: errors.length ? null : data, errors });
+    entries.push({ rowNumber, identifier: identifier || `Row ${rowNumber}`, data: errors.length ? null : data, errors, warnings: [] });
   });
 
   levels.forEach((level) => {
@@ -204,11 +208,32 @@ export function validateCompetencyImport(
       });
     }
   });
+  const valid = entries.filter((entry) => entry.data);
+  const matches = nearDuplicates(
+    valid.map((entry) => ({ label: `${entry.identifier} (row ${entry.rowNumber})`, group: `${entry.data?.level_id}|${entry.data?.domain_number}`, text: entry.data?.observable_objective ?? "" })),
+    existing.map((item) => ({ label: `${item.identifier} (already saved)`, group: `${item.level_id}|${item.domain_number}`, text: item.observable_objective })),
+  );
+  valid.forEach((entry, index) => {
+    const similar = matches[index] ?? [];
+    if (similar.length) entry.warnings.push(`objective is nearly the same as ${similar.join(", ")} in this level and domain`);
+  });
   return {
     entries,
     rows: entries.flatMap((entry) => entry.data ? [entry.data] : []),
     errorCount: entries.filter((entry) => entry.errors.length > 0).length,
+    warningCount: entries.filter((entry) => entry.warnings.length > 0).length,
   };
+}
+
+/** One line per problem (or one "ready" line per clean row), for a downloadable validation report. */
+export function importReportRows(validation: ImportValidation): { row: number; identifier: string; result: string; message: string }[] {
+  return validation.entries.flatMap((entry) => {
+    const lines = [
+      ...entry.errors.map((message) => ({ row: entry.rowNumber, identifier: entry.identifier, result: "error", message })),
+      ...entry.warnings.map((message) => ({ row: entry.rowNumber, identifier: entry.identifier, result: "warning", message })),
+    ];
+    return lines.length ? lines : [{ row: entry.rowNumber, identifier: entry.identifier, result: "ready", message: "" }];
+  });
 }
 
 export function toCompetencyExportData(items: Competency[], levels: Level[]) {
