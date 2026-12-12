@@ -7,7 +7,7 @@ import { downloadFile } from "@/lib/download";
 import { parseImportFile } from "@/lib/import-file";
 import type { Investigation, Level } from "@/lib/curriculum";
 import { importCompetencies, type Competency } from "@/lib/competencies";
-import { COMPETENCY_EXPORT_FIELDS, validateCompetencyImport, type ImportValidation } from "@/lib/competency-transfer";
+import { COMPETENCY_EXPORT_FIELDS, importReportRows, validateCompetencyImport, type ImportValidation } from "@/lib/competency-transfer";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -78,7 +78,7 @@ export function CompetencyImport({ open, onOpenChange, levels, investigations, e
         {validation && (
           <div className="space-y-4">
             <div className="rounded-xl border bg-muted p-4 text-sm">
-              <strong>{fileName}</strong>: {validation.rows.length} valid, {validation.errorCount} with errors. Only valid rows can be imported.
+              <strong>{fileName}</strong>: {validation.rows.length} valid, {validation.errorCount} with errors{validation.warningCount ? `, ${validation.warningCount} with warnings to check` : ""}. Only valid rows can be imported; warnings don't block them.
             </div>
             <div className="max-h-80 overflow-auto rounded-xl border">
               <Table>
@@ -87,12 +87,18 @@ export function CompetencyImport({ open, onOpenChange, levels, investigations, e
                   <TableRow key={entry.rowNumber}>
                     <TableCell>{entry.rowNumber}</TableCell>
                     <TableCell className="font-semibold">{entry.identifier}</TableCell>
-                    <TableCell className={entry.errors.length ? "text-destructive" : "text-primary"}>{entry.errors.length ? entry.errors.join("; ") : "Ready to import"}</TableCell>
+                    <TableCell>
+                      {entry.errors.length
+                        ? <span className="text-destructive">{entry.errors.join("; ")}</span>
+                        : <span className="text-primary">Ready to import</span>}
+                      {entry.warnings.map((warning) => <p key={warning} className="text-xs text-amber-700">Check: {warning}</p>)}
+                    </TableCell>
                   </TableRow>
                 ))}</TableBody>
               </Table>
             </div>
-            <div className="flex justify-end">
+            <div className="flex flex-wrap justify-end gap-2">
+              <Button variant="outline" onClick={() => downloadFile(Papa.unparse(importReportRows(validation)), `${fileName.replace(/\.[^.]+$/, "")}-validation-report.csv`, "text/csv")}><Download />Download report</Button>
               <Button disabled={busy || !validation.rows.length} onClick={runImport}><FileUp />{busy ? "Importing…" : `Import ${validation.rows.length} valid ${validation.rows.length === 1 ? "row" : "rows"}`}</Button>
             </div>
           </div>
