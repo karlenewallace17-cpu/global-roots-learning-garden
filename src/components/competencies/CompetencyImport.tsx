@@ -3,6 +3,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Download, FileUp } from "lucide-react";
 import Papa from "papaparse";
 import { toast } from "sonner";
+import { downloadFile } from "@/lib/download";
+import { parseImportFile } from "@/lib/import-file";
 import type { Investigation, Level } from "@/lib/curriculum";
 import { importCompetencies, type Competency } from "@/lib/competencies";
 import { COMPETENCY_EXPORT_FIELDS, validateCompetencyImport, type ImportValidation } from "@/lib/competency-transfer";
@@ -19,15 +21,6 @@ interface Props {
   existing: Competency[];
 }
 
-function download(content: string, name: string, type: string) {
-  const url = URL.createObjectURL(new Blob([content], { type }));
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = name;
-  anchor.click();
-  URL.revokeObjectURL(url);
-}
-
 export function CompetencyImport({ open, onOpenChange, levels, investigations, existing }: Props) {
   const queryClient = useQueryClient();
   const [validation, setValidation] = useState<ImportValidation | null>(null);
@@ -39,21 +32,7 @@ export function CompetencyImport({ open, onOpenChange, levels, investigations, e
     setFileName(file.name);
     try {
       const source = await file.text();
-      let raw: unknown[];
-      if (file.name.toLowerCase().endsWith(".json")) {
-        const parsed: unknown = JSON.parse(source);
-        if (Array.isArray(parsed)) raw = parsed;
-        else if (typeof parsed === "object" && parsed !== null && "competencies" in parsed) {
-          const rows = parsed.competencies;
-          if (!Array.isArray(rows)) throw new Error("The competencies property must be an array");
-          raw = rows;
-        } else throw new Error("JSON must be an array or an object with a competencies array");
-      } else {
-        const parsed = Papa.parse<Record<string, unknown>>(source, { header: true, skipEmptyLines: true });
-        if (parsed.errors.length) throw new Error(parsed.errors.map((error) => error.message).join("; "));
-        raw = parsed.data;
-      }
-      if (!raw.length) throw new Error("The file contains no competency rows");
+      const raw = parseImportFile(file.name, source, "competencies", "competency");
       setValidation(validateCompetencyImport(raw, levels, investigations, existing));
     } catch (error) {
       setValidation(null);
@@ -87,8 +66,8 @@ export function CompetencyImport({ open, onOpenChange, levels, investigations, e
           <DialogDescription>Upload authoritative CSV or JSON. Every imported competency starts as a draft; existing identifiers are never overwritten.</DialogDescription>
         </DialogHeader>
         <div className="flex flex-wrap gap-2">
-          <Button variant="outline" size="sm" onClick={() => download(Papa.unparse({ fields: [...COMPETENCY_EXPORT_FIELDS], data: [] }), "global-roots-competency-template.csv", "text/csv")}><Download />CSV template</Button>
-          <Button variant="outline" size="sm" onClick={() => download(JSON.stringify({ competencies: [] }, null, 2), "global-roots-competency-template.json", "application/json")}><Download />JSON template</Button>
+          <Button variant="outline" size="sm" onClick={() => downloadFile(Papa.unparse({ fields: [...COMPETENCY_EXPORT_FIELDS], data: [] }), "global-roots-competency-template.csv", "text/csv")}><Download />CSV template</Button>
+          <Button variant="outline" size="sm" onClick={() => downloadFile(JSON.stringify({ competencies: [] }, null, 2), "global-roots-competency-template.json", "application/json")}><Download />JSON template</Button>
         </div>
         <Input type="file" accept=".csv,.json,text/csv,application/json" disabled={busy} onChange={(event) => {
           const file = event.target.files?.[0];

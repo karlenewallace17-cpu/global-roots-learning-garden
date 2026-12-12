@@ -17,6 +17,7 @@ import {
   type CompetencyStatus,
 } from "@/lib/competencies";
 import { COMPETENCY_EXPORT_FIELDS, toCompetencyCsvRows, toCompetencyExportData } from "@/lib/competency-transfer";
+import { downloadFile } from "@/lib/download";
 import { Logo } from "@/components/Logo";
 import { CompetencyForm } from "@/components/competencies/CompetencyForm";
 import { CompetencyImport } from "@/components/competencies/CompetencyImport";
@@ -50,15 +51,6 @@ export const Route = createFileRoute("/_authenticated/competencies")({
   component: CompetenciesPage,
   errorComponent: () => <p className="p-8">The competency dashboard didn't load.</p>,
 });
-
-function download(content: string, name: string, type: string) {
-  const url = URL.createObjectURL(new Blob([content], { type }));
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = name;
-  anchor.click();
-  URL.revokeObjectURL(url);
-}
 
 function HistoryDialog({ item, onClose }: { item: Competency; onClose: () => void }) {
   const { data: history = [], isLoading } = useQuery(competencyHistoryQuery(item.id));
@@ -175,8 +167,8 @@ function CompetenciesPage() {
         <section className="flex flex-wrap items-end justify-between gap-4">
           <div><p className="text-sm font-bold uppercase tracking-wider text-secondary">One authoritative database</p><h1 className="mt-1 text-3xl font-bold">Global Roots competencies</h1><p className="mt-2 text-muted-foreground">550 original competency slots across three levels. No records are preloaded or invented.</p></div>
           <div className="flex flex-wrap gap-2">
-            <Button variant="outline" disabled={!filtered.length} onClick={() => download(Papa.unparse({ fields: [...COMPETENCY_EXPORT_FIELDS], data: toCompetencyCsvRows(filtered, structure.levels) }), "global-roots-competencies.csv", "text/csv")}><Download />Export CSV</Button>
-            <Button variant="outline" disabled={!filtered.length} onClick={() => download(JSON.stringify({ competencies: toCompetencyExportData(filtered, structure.levels) }, null, 2), "global-roots-competencies.json", "application/json")}><Download />Export JSON</Button>
+            <Button variant="outline" disabled={!filtered.length} onClick={() => downloadFile(Papa.unparse({ fields: [...COMPETENCY_EXPORT_FIELDS], data: toCompetencyCsvRows(filtered, structure.levels) }), "global-roots-competencies.csv", "text/csv")}><Download />Export CSV</Button>
+            <Button variant="outline" disabled={!filtered.length} onClick={() => downloadFile(JSON.stringify({ competencies: toCompetencyExportData(filtered, structure.levels) }, null, 2), "global-roots-competencies.json", "application/json")}><Download />Export JSON</Button>
             {canEdit && <Button variant="outline" onClick={() => setImportOpen(true)}><FileUp />Import</Button>}
             {canEdit && <Button onClick={() => openForm(null)}><Plus />Add competency</Button>}
           </div>
