@@ -1,5 +1,6 @@
 import type { Competency } from "@/lib/competencies";
-import type { Investigation, Level } from "@/lib/curriculum";
+import type { ContentItem, Investigation, Level } from "@/lib/curriculum";
+import { serializeBody, type Envelope } from "@/lib/content";
 
 export const levels: Level[] = [
   { id: "lvl-1", code: "explorers", name: "Little Explorers", age_range: "3–4", sort_order: 1, expected_competency_count: 2 },
@@ -65,5 +66,31 @@ export function importRow(overrides: Record<string, unknown> = {}): Record<strin
     brightstep_4: "d",
     brightstep_5: "e",
     ...overrides,
+  };
+}
+
+export function envelope(patch: Partial<Envelope> = {}): Envelope {
+  return { lang: "en", day: null, fields: {}, competencies: [], translation_of: null, ...patch };
+}
+
+export function contentItem(patch: Partial<ContentItem> & { env?: Partial<Envelope> } = {}): ContentItem {
+  const { env: e, ...rest } = patch;
+  return {
+    id: "i-1",
+    level_id: "lvl-1",
+    week_number: 1,
+    investigation_number: 1,
+    domain_number: null,
+    content_type: "weekly_plan",
+    title: "Week 1 plan",
+    summary: null,
+    body: serializeBody(envelope(e)),
+    status: "draft",
+    review_note: null,
+    created_by: null,
+    updated_by: null,
+    created_at: "2026-01-01T00:00:00Z",
+    updated_at: "2026-01-01T00:00:00Z",
+    ...rest,
   };
 }
