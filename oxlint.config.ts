@@ -125,8 +125,7 @@ const OFF_FOR_SHADCN_UI = [
 ];
 
 /**
- * Rules turned off per file, for three starter files and the two sign-in helpers Lovable can
- * add. Remove a rule once its file meets it.
+ * Rules turned off per file for a few starter files. Remove a rule once its file meets it.
  */
 const OFF_FOR_FILES = {
   "src/lib/error-capture.ts": [
@@ -175,15 +174,8 @@ export default {
     ".roo/**",
     ".windsurf/**",
     ".workspace/**",
-    // Lovable keeps project settings here.
-    ".lovable/**",
-    // Lovable Cloud, Lovable Auth, Lovable Emails and the AI Gateway CLI rewrite these files,
-    // so edits do not last.
+    // Supabase client and generated database types.
     "src/integrations/supabase/**",
-    "src/integrations/lovable/**",
-    "src/integrations/lovable-client.ts",
-    "src/integrations/lovable.server.ts",
-    "src/routes/lovable/email/**",
     "src/routes/email/unsubscribe.ts",
     "src/lib/email-templates/**",
     "src/generated/ai-gateway/models.d.ts",

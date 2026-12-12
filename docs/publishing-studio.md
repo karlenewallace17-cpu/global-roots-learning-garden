@@ -40,7 +40,7 @@ a level, week and language. Archived items don't count.
 
 **BrightSteps 0–4** are the competency columns `brightstep_1` … `brightstep_5`.
 
-## Suggested database follow-ups (via Lovable)
+## Suggested database follow-ups
 
 These would make the envelope fields first-class but are not required:
 - `language`, `day` and `translation_of` columns on `content_items`, with a unique index matching the duplicate rules above.

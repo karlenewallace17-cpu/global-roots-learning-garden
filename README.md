@@ -34,15 +34,10 @@ Use free-tier-compatible infrastructure. Avoid unnecessary paid services.
 
 Complete and test Phase 1 before adding further functionality.
 
-This project was built with [Lovable](https://lovable.dev).
+## Hosting
 
-## Build with Lovable
-
-Continue developing this project in the [Lovable editor](https://lovable.dev/projects/ebf9ab0b-7e89-4147-8b15-7374e5186237).
-
-- **Ship faster**: describe what you want to build and Lovable handles the code.
-- **Stay in sync**: every change made in Lovable is committed straight to this repository.
-- **Full ownership**: this code is yours. Push to `main` on GitHub and your changes sync back into Lovable, ready for your next prompt.
+- **Site**: Cloudflare Workers, deployed automatically on every push to `main` (see `docs/cloudflare-deployment.md`).
+- **Database and sign-in**: the project's own Supabase project. Schema lives in `drizzle/migrations/`.
 
 ## Development
 
