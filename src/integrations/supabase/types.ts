@@ -14,6 +14,255 @@ export type Database = {
   }
   public: {
     Tables: {
+      competencies: {
+        Row: {
+          brightstep_1: string
+          brightstep_2: string
+          brightstep_3: string
+          brightstep_4: string
+          brightstep_5: string
+          created_at: string
+          created_by: string | null
+          differentiation: string
+          domain_number: number
+          id: string
+          identifier: string
+          investigation_number: number
+          level_id: string
+          observable_objective: string
+          review_note: string | null
+          status: Database["public"]["Enums"]["competency_status"]
+          suggested_activities: string
+          updated_at: string
+          updated_by: string | null
+          vocabulary_primary: string
+          vocabulary_primary_label: string
+          vocabulary_secondary: string
+          vocabulary_secondary_label: string
+          week_number: number
+        }
+        ComputedFields: never
+        Insert: {
+          brightstep_1: string
+          brightstep_2: string
+          brightstep_3: string
+          brightstep_4: string
+          brightstep_5: string
+          created_at?: string
+          created_by?: string | null
+          differentiation: string
+          domain_number: number
+          id?: string
+          identifier: string
+          investigation_number: number
+          level_id: string
+          observable_objective: string
+          review_note?: string | null
+          status?: Database["public"]["Enums"]["competency_status"]
+          suggested_activities: string
+          updated_at?: string
+          updated_by?: string | null
+          vocabulary_primary: string
+          vocabulary_primary_label: string
+          vocabulary_secondary: string
+          vocabulary_secondary_label: string
+          week_number: number
+        }
+        Update: {
+          brightstep_1?: string
+          brightstep_2?: string
+          brightstep_3?: string
+          brightstep_4?: string
+          brightstep_5?: string
+          created_at?: string
+          created_by?: string | null
+          differentiation?: string
+          domain_number?: number
+          id?: string
+          identifier?: string
+          investigation_number?: number
+          level_id?: string
+          observable_objective?: string
+          review_note?: string | null
+          status?: Database["public"]["Enums"]["competency_status"]
+          suggested_activities?: string
+          updated_at?: string
+          updated_by?: string | null
+          vocabulary_primary?: string
+          vocabulary_primary_label?: string
+          vocabulary_secondary?: string
+          vocabulary_secondary_label?: string
+          week_number?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "competencies_domain_number_fkey"
+            columns: ["domain_number"]
+            isOneToOne: false
+            referencedRelation: "learning_domains"
+            referencedColumns: ["number"]
+          },
+          {
+            foreignKeyName: "competencies_investigation_number_fkey"
+            columns: ["investigation_number"]
+            isOneToOne: false
+            referencedRelation: "investigations"
+            referencedColumns: ["number"]
+          },
+          {
+            foreignKeyName: "competencies_level_id_fkey"
+            columns: ["level_id"]
+            isOneToOne: false
+            referencedRelation: "levels"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "competencies_week_number_fkey"
+            columns: ["week_number"]
+            isOneToOne: false
+            referencedRelation: "weeks"
+            referencedColumns: ["number"]
+          },
+        ]
+      }
+      competency_kelo_mappings: {
+        Row: {
+          activity_reference: string
+          activity_title: string | null
+          activity_url: string | null
+          competency_id: string
+          created_at: string
+          id: string
+          notes: string | null
+          verification_status: Database["public"]["Enums"]["verification_status"]
+          verified_at: string | null
+          verified_by: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          activity_reference: string
+          activity_title?: string | null
+          activity_url?: string | null
+          competency_id: string
+          created_at?: string
+          id?: string
+          notes?: string | null
+          verification_status?: Database["public"]["Enums"]["verification_status"]
+          verified_at?: string | null
+          verified_by?: string | null
+        }
+        Update: {
+          activity_reference?: string
+          activity_title?: string | null
+          activity_url?: string | null
+          competency_id?: string
+          created_at?: string
+          id?: string
+          notes?: string | null
+          verification_status?: Database["public"]["Enums"]["verification_status"]
+          verified_at?: string | null
+          verified_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "competency_kelo_mappings_competency_id_fkey"
+            columns: ["competency_id"]
+            isOneToOne: false
+            referencedRelation: "competencies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      competency_standards: {
+        Row: {
+          competency_id: string
+          created_at: string
+          description: string | null
+          framework: string
+          id: string
+          reference_code: string
+          source_url: string | null
+          verification_note: string | null
+          verification_status: Database["public"]["Enums"]["verification_status"]
+          verified_at: string | null
+          verified_by: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          competency_id: string
+          created_at?: string
+          description?: string | null
+          framework: string
+          id?: string
+          reference_code: string
+          source_url?: string | null
+          verification_note?: string | null
+          verification_status?: Database["public"]["Enums"]["verification_status"]
+          verified_at?: string | null
+          verified_by?: string | null
+        }
+        Update: {
+          competency_id?: string
+          created_at?: string
+          description?: string | null
+          framework?: string
+          id?: string
+          reference_code?: string
+          source_url?: string | null
+          verification_note?: string | null
+          verification_status?: Database["public"]["Enums"]["verification_status"]
+          verified_at?: string | null
+          verified_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "competency_standards_competency_id_fkey"
+            columns: ["competency_id"]
+            isOneToOne: false
+            referencedRelation: "competencies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      competency_status_history: {
+        Row: {
+          changed_by: string | null
+          competency_id: string
+          created_at: string
+          from_status: Database["public"]["Enums"]["competency_status"] | null
+          id: string
+          note: string | null
+          to_status: Database["public"]["Enums"]["competency_status"]
+        }
+        ComputedFields: never
+        Insert: {
+          changed_by?: string | null
+          competency_id: string
+          created_at?: string
+          from_status?: Database["public"]["Enums"]["competency_status"] | null
+          id?: string
+          note?: string | null
+          to_status: Database["public"]["Enums"]["competency_status"]
+        }
+        Update: {
+          changed_by?: string | null
+          competency_id?: string
+          created_at?: string
+          from_status?: Database["public"]["Enums"]["competency_status"] | null
+          id?: string
+          note?: string | null
+          to_status?: Database["public"]["Enums"]["competency_status"]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "competency_status_history_competency_id_fkey"
+            columns: ["competency_id"]
+            isOneToOne: false
+            referencedRelation: "competencies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       content_items: {
         Row: {
           body: string | null
@@ -235,6 +484,7 @@ export type Database = {
         Row: {
           age_range: string
           code: string
+          expected_competency_count: number
           id: string
           name: string
           sort_order: number
@@ -243,6 +493,7 @@ export type Database = {
         Insert: {
           age_range: string
           code: string
+          expected_competency_count: number
           id?: string
           name: string
           sort_order: number
@@ -250,6 +501,7 @@ export type Database = {
         Update: {
           age_range?: string
           code?: string
+          expected_competency_count?: number
           id?: string
           name?: string
           sort_order?: number
@@ -358,16 +610,24 @@ export type Database = {
         }
         Returns: boolean
       }
+      import_competencies: { Args: { payload: Json }; Returns: number }
       is_staff: { Args: { _user_id: string }; Returns: boolean }
     }
     Enums: {
       app_role: "admin" | "editor" | "reviewer"
+      competency_status:
+        | "draft"
+        | "in_review"
+        | "changes_requested"
+        | "approved"
+        | "published"
       content_status:
         | "draft"
         | "in_review"
         | "changes_requested"
         | "approved"
         | "archived"
+      verification_status: "unverified" | "verified"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -496,6 +756,13 @@ export const Constants = {
   public: {
     Enums: {
       app_role: ["admin", "editor", "reviewer"],
+      competency_status: [
+        "draft",
+        "in_review",
+        "changes_requested",
+        "approved",
+        "published",
+      ],
       content_status: [
         "draft",
         "in_review",
@@ -503,6 +770,7 @@ export const Constants = {
         "approved",
         "archived",
       ],
+      verification_status: ["unverified", "verified"],
     },
   },
 } as const

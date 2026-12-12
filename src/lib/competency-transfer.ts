@@ -1,0 +1,261 @@
+import type { Competency, CompetencyInput, KeloInput, StandardInput, VerificationStatus } from "./competencies";
+import type { Investigation, Level } from "./curriculum";
+
+export const COMPETENCY_EXPORT_FIELDS = [
+  "identifier", "level_code", "domain_number", "investigation_number", "week_number", "observable_objective",
+  "vocabulary_primary_label", "vocabulary_primary", "vocabulary_secondary_label", "vocabulary_secondary",
+  "suggested_activities", "differentiation", "brightstep_1", "brightstep_2", "brightstep_3", "brightstep_4",
+  "brightstep_5", "standards_json", "kelo_mappings_json",
+] as const;
+
+export interface ImportEntry {
+  rowNumber: number;
+  identifier: string;
+  data: CompetencyInput | null;
+  errors: string[];
+}
+
+export interface ImportValidation {
+  entries: ImportEntry[];
+  rows: CompetencyInput[];
+  errorCount: number;
+}
+
+function text(value: unknown): string {
+  if (value === null || value === undefined) return "";
+  if (typeof value === "string") return value.trim();
+  if (typeof value === "number" || typeof value === "boolean") return String(value).trim();
+  return JSON.stringify(value);
+}
+
+function integer(value: unknown): number | null {
+  const raw = text(value);
+  if (!raw) return null;
+  const parsed = Number(raw);
+  return Number.isInteger(parsed) ? parsed : null;
+}
+
+function validUrl(value: string): boolean {
+  if (!value) return true;
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" || url.protocol === "http:";
+  } catch {
+    return false;
+  }
+}
+
+function verification(value: unknown): VerificationStatus {
+  return text(value).toLowerCase() === "verified" ? "verified" : "unverified";
+}
+
+function arrayValue(record: Map<string, unknown>, key: "standards" | "kelo_mappings"): unknown[] {
+  const direct = record.get(key);
+  if (Array.isArray(direct)) return direct;
+  const serialised = record.get(`${key}_json`);
+  if (typeof serialised === "string" && serialised.trim()) {
+    const parsed: unknown = JSON.parse(serialised);
+    if (!Array.isArray(parsed)) throw new Error(`${key}_json must contain an array`);
+    return parsed;
+  }
+  return [];
+}
+
+function objectValue(value: unknown): Map<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+    ? new Map(Object.entries(value))
+    : new Map();
+}
+
+function parseStandards(value: unknown[]): { items: StandardInput[]; errors: string[] } {
+  const items: StandardInput[] = [];
+  const errors: string[] = [];
+  value.forEach((entry, index) => {
+    const item = objectValue(entry);
+    const standard: StandardInput = {
+      framework: text(item.get("framework")),
+      reference_code: text(item.get("reference_code")),
+      description: text(item.get("description")) || null,
+      source_url: text(item.get("source_url")) || null,
+      verification_status: verification(item.get("verification_status")),
+      verification_note: text(item.get("verification_note")) || null,
+    };
+    const id = text(item.get("id"));
+    if (id) standard.id = id;
+    if (!standard.framework || !standard.reference_code) errors.push(`standard ${index + 1} needs a framework and reference code`);
+    if (standard.source_url && !validUrl(standard.source_url)) errors.push(`standard ${index + 1} has an invalid source URL`);
+    if (standard.verification_status === "verified" && !standard.source_url) errors.push(`standard ${index + 1} needs a source URL before verification`);
+    items.push(standard);
+  });
+  return { items, errors };
+}
+
+function parseKelo(value: unknown[]): { items: KeloInput[]; errors: string[] } {
+  const items: KeloInput[] = [];
+  const errors: string[] = [];
+  value.forEach((entry, index) => {
+    const item = objectValue(entry);
+    const mapping: KeloInput = {
+      activity_reference: text(item.get("activity_reference")),
+      activity_title: text(item.get("activity_title")) || null,
+      activity_url: text(item.get("activity_url")) || null,
+      verification_status: verification(item.get("verification_status")),
+      notes: text(item.get("notes")) || null,
+    };
+    const id = text(item.get("id"));
+    if (id) mapping.id = id;
+    if (!mapping.activity_reference) errors.push(`KELO mapping ${index + 1} needs an activity reference`);
+    if (mapping.activity_url && !validUrl(mapping.activity_url)) errors.push(`KELO mapping ${index + 1} has an invalid activity URL`);
+    if (mapping.verification_status === "verified" && !mapping.activity_url) errors.push(`KELO mapping ${index + 1} needs an activity URL before verification`);
+    items.push(mapping);
+  });
+  return { items, errors };
+}
+
+export function validateCompetencyImport(
+  raw: unknown[],
+  levels: Level[],
+  investigations: Investigation[],
+  existing: Competency[],
+): ImportValidation {
+  const entries: ImportEntry[] = [];
+  const seen = new Set<string>();
+  const existingIds = new Set(existing.map((item) => item.identifier.toLowerCase()));
+
+  raw.forEach((value, index) => {
+    const rowNumber = index + 1;
+    const record = objectValue(value);
+    const identifier = text(record.get("identifier"));
+    const errors: string[] = [];
+    const level = levels.find((item) => item.code === text(record.get("level_code")).toLowerCase());
+    const domain = integer(record.get("domain_number"));
+    const investigation = integer(record.get("investigation_number"));
+    const week = integer(record.get("week_number"));
+    if (!identifier) errors.push("identifier is required");
+    const folded = identifier.toLowerCase();
+    if (identifier && seen.has(folded)) errors.push("identifier is duplicated in this file");
+    if (identifier && existingIds.has(folded)) errors.push("identifier already exists in the database");
+    if (identifier) seen.add(folded);
+    if (!level) errors.push("level_code must be explorers, discoverers or innovators");
+    if (domain === null || domain < 1 || domain > 20) errors.push("domain_number must be 1–20");
+    const selectedInvestigation = investigations.find((item) => item.number === investigation);
+    if (!selectedInvestigation) errors.push("investigation_number must be 1–12");
+    if (week === null || week < 1 || week > 36) errors.push("week_number must be 1–36");
+    if (selectedInvestigation && week !== null && (week < selectedInvestigation.start_week || week > selectedInvestigation.end_week)) {
+      errors.push(`week_number must be ${selectedInvestigation.start_week}–${selectedInvestigation.end_week} for investigation ${selectedInvestigation.number}`);
+    }
+
+    let standards: StandardInput[] = [];
+    let mappings: KeloInput[] = [];
+    try {
+      const parsed = parseStandards(arrayValue(record, "standards"));
+      standards = parsed.items;
+      errors.push(...parsed.errors);
+    } catch (error) {
+      errors.push(error instanceof Error ? error.message : "standards_json is invalid");
+    }
+    try {
+      const parsed = parseKelo(arrayValue(record, "kelo_mappings"));
+      mappings = parsed.items;
+      errors.push(...parsed.errors);
+    } catch (error) {
+      errors.push(error instanceof Error ? error.message : "kelo_mappings_json is invalid");
+    }
+
+    const requiredFields = [
+      "observable_objective", "vocabulary_primary_label", "vocabulary_primary", "vocabulary_secondary_label",
+      "vocabulary_secondary", "suggested_activities", "differentiation", "brightstep_1", "brightstep_2",
+      "brightstep_3", "brightstep_4", "brightstep_5",
+    ] as const;
+    requiredFields.forEach((field) => {
+      if (!text(record.get(field))) errors.push(`${field} is required`);
+    });
+    const data: CompetencyInput = {
+      identifier,
+      level_id: level?.id ?? "",
+      domain_number: domain ?? 0,
+      investigation_number: investigation ?? 0,
+      week_number: week ?? 0,
+      observable_objective: text(record.get("observable_objective")),
+      vocabulary_primary_label: text(record.get("vocabulary_primary_label")),
+      vocabulary_primary: text(record.get("vocabulary_primary")),
+      vocabulary_secondary_label: text(record.get("vocabulary_secondary_label")),
+      vocabulary_secondary: text(record.get("vocabulary_secondary")),
+      suggested_activities: text(record.get("suggested_activities")),
+      differentiation: text(record.get("differentiation")),
+      brightstep_1: text(record.get("brightstep_1")),
+      brightstep_2: text(record.get("brightstep_2")),
+      brightstep_3: text(record.get("brightstep_3")),
+      brightstep_4: text(record.get("brightstep_4")),
+      brightstep_5: text(record.get("brightstep_5")),
+      standards,
+      kelo_mappings: mappings,
+    };
+    entries.push({ rowNumber, identifier: identifier || `Row ${rowNumber}`, data: errors.length ? null : data, errors });
+  });
+
+  levels.forEach((level) => {
+    const incoming = entries.filter((entry) => entry.data?.level_id === level.id).length;
+    const current = existing.filter((item) => item.level_id === level.id).length;
+    if (current + incoming > level.expected_competency_count) {
+      entries.filter((entry) => entry.data?.level_id === level.id).forEach((entry) => {
+        entry.errors.push(`${level.name} would exceed its ${level.expected_competency_count}-competency capacity`);
+        entry.data = null;
+      });
+    }
+  });
+  return {
+    entries,
+    rows: entries.flatMap((entry) => entry.data ? [entry.data] : []),
+    errorCount: entries.filter((entry) => entry.errors.length > 0).length,
+  };
+}
+
+export function toCompetencyExportData(items: Competency[], levels: Level[]) {
+  return items.map((item) => ({
+    identifier: item.identifier,
+    level_code: levels.find((level) => level.id === item.level_id)?.code ?? "",
+    domain_number: item.domain_number,
+    investigation_number: item.investigation_number,
+    week_number: item.week_number,
+    observable_objective: item.observable_objective,
+    vocabulary_primary_label: item.vocabulary_primary_label,
+    vocabulary_primary: item.vocabulary_primary,
+    vocabulary_secondary_label: item.vocabulary_secondary_label,
+    vocabulary_secondary: item.vocabulary_secondary,
+    suggested_activities: item.suggested_activities,
+    differentiation: item.differentiation,
+    brightstep_1: item.brightstep_1,
+    brightstep_2: item.brightstep_2,
+    brightstep_3: item.brightstep_3,
+    brightstep_4: item.brightstep_4,
+    brightstep_5: item.brightstep_5,
+    status: item.status,
+    standards: item.competency_standards.map((standard) => ({
+      framework: standard.framework,
+      reference_code: standard.reference_code,
+      description: standard.description,
+      source_url: standard.source_url,
+      verification_status: standard.verification_status,
+      verification_note: standard.verification_note,
+    })),
+    kelo_mappings: item.competency_kelo_mappings.map((mapping) => ({
+      activity_reference: mapping.activity_reference,
+      activity_title: mapping.activity_title,
+      activity_url: mapping.activity_url,
+      verification_status: mapping.verification_status,
+      notes: mapping.notes,
+    })),
+  }));
+}
+
+export function toCompetencyCsvRows(items: Competency[], levels: Level[]) {
+  return toCompetencyExportData(items, levels).map((item) => ({
+    ...item,
+    standards_json: JSON.stringify(item.standards),
+    kelo_mappings_json: JSON.stringify(item.kelo_mappings),
+    standards: undefined,
+    kelo_mappings: undefined,
+    status: undefined,
+  }));
+}

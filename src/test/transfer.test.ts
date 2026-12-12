@@ -3,7 +3,7 @@ import { validateImport } from "@/lib/transfer";
 import type { Level } from "@/lib/curriculum";
 
 const levels: Level[] = [
-  { id: "l1", code: "explorers", name: "Little Explorers", age_range: "3–4", sort_order: 1 },
+  { id: "l1", code: "explorers", name: "Little Explorers", age_range: "3–4", sort_order: 1, expected_competency_count: 173 },
 ];
 
 describe("validateImport", () => {

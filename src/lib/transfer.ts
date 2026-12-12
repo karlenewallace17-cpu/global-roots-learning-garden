@@ -46,7 +46,9 @@ export interface ImportRow {
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function str(v: unknown): string {
-  return v === null || v === undefined ? "" : String(v).trim();
+  if (v === null || v === undefined) return "";
+  if (typeof v === "string" || typeof v === "number" || typeof v === "boolean") return String(v).trim();
+  return JSON.stringify(v).trim();
 }
 function optInt(v: unknown): number | null | "bad" {
   const s = str(v);
