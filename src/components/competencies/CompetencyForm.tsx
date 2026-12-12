@@ -178,7 +178,7 @@ export function CompetencyForm({ open, onOpenChange, item, levels, investigation
         <Tabs defaultValue="core">
           <TabsList className="grid w-full grid-cols-4">
             <TabsTrigger value="core">Competency</TabsTrigger>
-            <TabsTrigger value="brightsteps">5 BrightSteps</TabsTrigger>
+            <TabsTrigger value="brightsteps">BrightSteps 0–4</TabsTrigger>
             <TabsTrigger value="standards">Standards ({form.standards.length})</TabsTrigger>
             <TabsTrigger value="kelo">KELO ({form.kelo_mappings.length})</TabsTrigger>
           </TabsList>
@@ -201,10 +201,10 @@ export function CompetencyForm({ open, onOpenChange, item, levels, investigation
             <Field label="Differentiation"><Textarea disabled={!canEdit} required rows={4} value={form.differentiation} onChange={(event) => set("differentiation", event.target.value)} /></Field>
           </TabsContent>
           <TabsContent value="brightsteps" className="space-y-4 pt-4">
-            <p className="text-sm text-muted-foreground">Enter all five observable BrightSteps assessment descriptors.</p>
+            <p className="text-sm text-muted-foreground">Enter all five observable BrightSteps descriptors, from level 0 to level 4.</p>
             {([1, 2, 3, 4, 5] as const).map((step) => {
               const key = `brightstep_${step}` as const;
-              return <Field key={key} label={`BrightStep ${step}`}><Textarea disabled={!canEdit} required rows={3} value={form[key]} onChange={(event) => set(key, event.target.value)} /></Field>;
+              return <Field key={key} label={`BrightSteps level ${step - 1}`}><Textarea disabled={!canEdit} required rows={3} value={form[key]} onChange={(event) => set(key, event.target.value)} /></Field>;
             })}
           </TabsContent>
           <TabsContent value="standards" className="space-y-4 pt-4">

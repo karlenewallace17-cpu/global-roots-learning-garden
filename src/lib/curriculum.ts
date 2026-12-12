@@ -1,6 +1,7 @@
 import { queryOptions } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import type { Database, Tables } from "@/integrations/supabase/types";
+import { KIND_VALUES } from "./content";
 
 export type ContentItem = Tables<"content_items">;
 export type Level = Tables<"levels">;
@@ -16,7 +17,7 @@ export const STATUSES: { value: ContentStatus; label: string }[] = [
   { value: "approved", label: "Approved" },
   { value: "archived", label: "Archived" },
 ];
-export const CONTENT_TYPES = ["lesson", "activity", "assessment", "resource", "family_link"];
+export const CONTENT_TYPES = KIND_VALUES;
 
 export function statusLabel(s: ContentStatus): string {
   return STATUSES.find((x) => x.value === s)?.label ?? s;
@@ -53,9 +54,21 @@ export const structureQuery = queryOptions({
   },
 });
 
+const PAGE = 1000;
+
+/** Loads every content item, page by page (the API returns at most 1,000 rows per request). */
 export const contentQuery = queryOptions({
   queryKey: ["content"],
-  queryFn: () => must(supabase.from("content_items").select("*").order("week_number").order("created_at")),
+  queryFn: async () => {
+    const all: ContentItem[] = [];
+    for (let from = 0; ; from += PAGE) {
+      const page = await must(
+        supabase.from("content_items").select("*").order("week_number").order("created_at").order("id").range(from, from + PAGE - 1),
+      );
+      all.push(...page);
+      if (page.length < PAGE) return all;
+    }
+  },
 });
 
 export const historyQuery = (id: string) =>

@@ -20,6 +20,7 @@ import { COMPETENCY_EXPORT_FIELDS, toCompetencyCsvRows, toCompetencyExportData }
 import { Logo } from "@/components/Logo";
 import { CompetencyForm } from "@/components/competencies/CompetencyForm";
 import { CompetencyImport } from "@/components/competencies/CompetencyImport";
+import { StudioNav } from "@/components/studio/StudioLayout";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -169,6 +170,7 @@ function CompetenciesPage() {
           </div>
         </div>
       </header>
+      <StudioNav roles={roles} />
       <main className="mx-auto max-w-[1400px] space-y-6 p-5 md:p-8">
         <section className="flex flex-wrap items-end justify-between gap-4">
           <div><p className="text-sm font-bold uppercase tracking-wider text-secondary">One authoritative database</p><h1 className="mt-1 text-3xl font-bold">Global Roots competencies</h1><p className="mt-2 text-muted-foreground">550 original competency slots across three levels. No records are preloaded or invented.</p></div>
