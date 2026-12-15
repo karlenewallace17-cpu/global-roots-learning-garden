@@ -26,11 +26,13 @@ try:
     from backend.ladder import DOMAINS, FOCUS_SKILLS, make_check
     from backend.seed_data import build_seed
     from backend.storage import APP_NAME, get_object, put_object
+    from backend import lesson_tools
 except ModuleNotFoundError:
     from clerk_auth import clerk_router, require_user
     from ladder import DOMAINS, FOCUS_SKILLS, make_check
     from seed_data import build_seed
     from storage import APP_NAME, get_object, put_object
+    import lesson_tools
 
 client = AsyncIOMotorClient(os.environ['MONGO_URL'])
 db = client[os.environ['DB_NAME']]
@@ -562,7 +564,38 @@ class ResourcePatch(BaseModel):
 
 def _visible(member: dict) -> dict:
     base = {"is_deleted": False}
-    return base if member.get("role") == "teacher" else {**base, "audience": "all"}
+    if member.get("role") == "teacher":
+        return base
+    return {**base, "$or": [{"audience": "all"}, {"quiz.published": True}]}
+
+
+def _summary(r: dict, member: dict) -> dict:
+    r = {k: v for k, v in r.items() if k not in ("_id", "storage_path", "slide_assets", "slides", "quiz")} | {
+        "slide_count": len((r.get("slides") or {}).get("slides", [])),
+        "quiz_status": None if not r.get("quiz") else ("published" if r["quiz"].get("published") else "draft"),
+    }
+    r["file_locked"] = member.get("role") != "teacher" and r["audience"] != "all"
+    if member.get("role") != "teacher" and r["quiz_status"] == "draft":
+        r["quiz_status"] = None
+    return r
+
+
+async def _read_file(r: dict) -> bytes:
+    try:
+        data, _ = await run_in_threadpool(get_object, r["storage_path"])
+    except requests.HTTPError:
+        raise HTTPException(status_code=502, detail="Could not fetch the file from storage. Please try again.")
+    return data
+
+
+async def build_resource_slides(r: dict, data: bytes) -> int:
+    deck, images = await run_in_threadpool(lesson_tools.build_slides, data)
+    assets = {}
+    for key, (blob, ctype) in images.items():
+        res = await run_in_threadpool(put_object, f"{APP_NAME}/lessons/assets/{r['id']}/{key}.webp", blob, ctype)
+        assets[key] = res["path"]
+    await db.resources.update_one({"id": r["id"]}, {"$set": {"slides": deck, "slide_assets": assets}})
+    return len(deck["slides"])
 
 
 async def store_resource(data: bytes, filename: str, meta: dict, uploader: dict) -> dict:
@@ -593,7 +626,13 @@ async def upload_resource(file: UploadFile = File(...), grade: int = Form(..., g
     name = file.filename or "lesson"
     meta = {"grade": grade, "week": week, "subject": subject, "kind": kind, "audience": audience,
             "title": (title.strip() or name.rsplit(".", 1)[0])[:160]}
-    return await store_resource(data, name, meta, t)
+    doc = await store_resource(data, name, meta, t)
+    if doc["ext"] == "pptx":
+        try:
+            await build_resource_slides(doc, data)
+        except Exception as exc:  # the file is saved; the in-app preview can be rebuilt later
+            logger.error("slide preview failed for %s: %s", doc["id"], exc)
+    return _summary(await db.resources.find_one({"id": doc["id"]}), t)
 
 
 @api.get("/resources")
@@ -601,13 +640,155 @@ async def list_resources(grade: Optional[int] = Query(None, ge=1, le=6), week: O
                          term: Optional[int] = Query(None, ge=1, le=3), subject: Optional[Subject] = None,
                          member: dict = Depends(current_member)):
     f = {k: v for k, v in {"grade": grade, "week": week, "term": term, "subject": subject}.items() if v is not None}
-    proj = {"_id": 0, "storage_path": 0}
-    return await db.resources.find({**f, **_visible(member)}, proj).sort([("grade", 1), ("week", 1), ("created_at", 1)]).to_list(1000)
+    proj = {"_id": 0, "storage_path": 0, "slide_assets": 0}
+    rows = await db.resources.find({**f, **_visible(member)}, proj).sort([("grade", 1), ("week", 1), ("created_at", 1)]).to_list(1000)
+    return [_summary(r, member) for r in rows]
+
+
+@api.get("/resources/{rid}")
+async def get_resource(rid: str, member: dict = Depends(current_member)):
+    r = await db.resources.find_one({"id": rid, **_visible(member)}, {"_id": 0})
+    if not r:
+        raise HTTPException(status_code=404, detail="File not found")
+    return _summary(r, member)
+
+
+@api.post("/resources/{rid}/slides")
+async def rebuild_slides(rid: str, t: dict = Depends(teacher_only)):
+    r = await db.resources.find_one({"id": rid, "is_deleted": False, "ext": "pptx"}, {"_id": 0})
+    if not r:
+        raise HTTPException(status_code=404, detail="PowerPoint file not found")
+    try:
+        count = await build_resource_slides(r, await _read_file(r))
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.error("slide preview failed for %s: %s", rid, exc)
+        raise HTTPException(status_code=422, detail="This PowerPoint could not be turned into a slide preview")
+    return {"slide_count": count}
+
+
+@api.get("/resources/{rid}/slides")
+async def get_slides(rid: str, member: dict = Depends(current_member)):
+    r = await db.resources.find_one({"id": rid, "is_deleted": False, "slides": {"$exists": True}}, {"_id": 0, "slides": 1, "audience": 1})
+    if not r or (member.get("role") != "teacher" and r["audience"] != "all"):
+        raise HTTPException(status_code=404, detail="No slide preview for this file")
+    return r["slides"]
+
+
+@api.get("/resources/{rid}/asset/{key}")
+async def get_slide_asset(rid: str, key: str, member: dict = Depends(current_member)):
+    r = await db.resources.find_one({"id": rid, "is_deleted": False}, {"_id": 0, "slide_assets": 1, "audience": 1})
+    path = ((r or {}).get("slide_assets") or {}).get(key)
+    if not path or (member.get("role") != "teacher" and r["audience"] != "all"):
+        raise HTTPException(status_code=404, detail="Image not found")
+    try:
+        data, _ = await run_in_threadpool(get_object, path)
+    except requests.HTTPError:
+        raise HTTPException(status_code=502, detail="Could not fetch the image")
+    return Response(content=data, media_type="image/webp", headers={"Cache-Control": "private, max-age=86400"})
+
+
+class QuizQ(BaseModel):
+    type: Literal["choice", "text"]
+    question: str = Field(min_length=1, max_length=600)
+    options: list[str] = []
+    answer_index: Optional[int] = None
+    kind: Literal["literal", "inferential"] = "literal"
+    hint: str = ""
+    sample_answer: str = ""
+
+    @model_validator(mode="after")
+    def _choice(self):
+        if self.type == "choice":
+            self.options = [o for o in self.options if o.strip()]
+            if len(self.options) < 2:
+                raise ValueError("choice questions need at least 2 options")
+            if self.answer_index is None or not 0 <= self.answer_index < len(self.options):
+                raise ValueError("choice questions need a correct answer")
+        return self
+
+
+class QuizIn(BaseModel):
+    title: str = Field(min_length=1, max_length=200)
+    instructions: str = Field("", max_length=1000)
+    questions: list[QuizQ] = Field(min_length=1, max_length=30)
+    published: bool = False
+
+
+class QuizSubmitIn(BaseModel):
+    answers: list[Optional[int | str]]
+
+
+@api.post("/resources/{rid}/quiz/generate")
+async def generate_quiz(rid: str, t: dict = Depends(teacher_only)):
+    r = await db.resources.find_one({"id": rid, "is_deleted": False}, {"_id": 0})
+    if not r:
+        raise HTTPException(status_code=404, detail="File not found")
+    try:
+        text = await run_in_threadpool(lesson_tools.extract_text, await _read_file(r), r["ext"])
+    except ValueError as e:
+        raise HTTPException(status_code=415, detail=str(e))
+    if len(text.strip()) < 30:
+        raise HTTPException(status_code=422, detail="Couldn't find readable text in this file (scanned pages can't be read yet)")
+    try:
+        raw = await lesson_tools.generate_quiz(text, r["grade"], "Math" if r["subject"] == "math" else "English Language Arts")
+        valid = []
+        for q in raw.get("questions", []):
+            try:
+                valid.append(QuizQ.model_validate(q))
+            except Exception:
+                continue
+        quiz = QuizIn(title=raw.get("title") or r["title"], instructions=raw.get("instructions", "")[:1000], questions=valid, published=False)
+    except Exception as exc:
+        logger.error("quiz generation failed for %s: %s", rid, exc)
+        raise HTTPException(status_code=502, detail="The AI couldn't build an activity from this file. Please try again.")
+    await db.resources.update_one({"id": rid}, {"$set": {"quiz": {**quiz.model_dump(), "updated_at": now_iso()}}})
+    return quiz.model_dump()
+
+
+@api.put("/resources/{rid}/quiz")
+async def save_quiz(rid: str, body: QuizIn, t: dict = Depends(teacher_only)):
+    res = await db.resources.update_one({"id": rid, "is_deleted": False}, {"$set": {"quiz": {**body.model_dump(), "updated_at": now_iso()}}})
+    if res.matched_count == 0:
+        raise HTTPException(status_code=404, detail="File not found")
+    return body.model_dump()
+
+
+@api.get("/resources/{rid}/quiz")
+async def get_quiz(rid: str, member: dict = Depends(current_member)):
+    teacher = member.get("role") == "teacher"
+    f = {"id": rid, "is_deleted": False, "quiz": {"$exists": True}, **({} if teacher else {"quiz.published": True})}
+    r = await db.resources.find_one(f, {"_id": 0, "quiz": 1})
+    if not r:
+        raise HTTPException(status_code=404, detail="No activity for this file yet")
+    quiz = r["quiz"]
+    if not teacher:
+        quiz = {**quiz, "questions": [{k: v for k, v in q.items() if k not in ("answer_index", "sample_answer")} for q in quiz["questions"]]}
+    return quiz
+
+
+@api.post("/resources/{rid}/quiz/submit")
+async def submit_quiz(rid: str, body: QuizSubmitIn, member: dict = Depends(current_member)):
+    r = await db.resources.find_one({"id": rid, "is_deleted": False, "quiz.published": True}, {"_id": 0})
+    if not r:
+        raise HTTPException(status_code=404, detail="No activity for this file yet")
+    qs = r["quiz"]["questions"]
+    if len(body.answers) != len(qs):
+        raise HTTPException(status_code=422, detail="Answer every question")
+    results = [(a == q["answer_index"]) if q["type"] == "choice" else None for a, q in zip(body.answers, qs)]
+    graded = [x for x in results if x is not None]
+    score = round(100 * sum(graded) / len(graded)) if graded else None
+    key = WorkKey(grade=r["grade"], week=r["week"])
+    saved = await _save_work(member, f"quiz_{rid}", key, {"answers": body.answers, "results": results, "score": score,
+                                                          "met_target": score is None or score >= 85, "resource_title": r["title"]})
+    saved["sample_answers"] = [q.get("sample_answer", "") for q in qs]
+    return saved
 
 
 @api.get("/resources/{rid}/file")
 async def download_resource(rid: str, member: dict = Depends(current_member)):
-    r = await db.resources.find_one({"id": rid, **_visible(member)}, {"_id": 0})
+    r = await db.resources.find_one({"id": rid, "is_deleted": False, **({} if member.get("role") == "teacher" else {"audience": "all"})}, {"_id": 0})
     if not r:
         raise HTTPException(status_code=404, detail="File not found")
     try:
@@ -624,10 +805,10 @@ async def update_resource(rid: str, body: ResourcePatch, t: dict = Depends(teach
     if "week" in upd:
         upd["term"] = term_of(upd["week"])
     res = await db.resources.find_one_and_update({"id": rid, "is_deleted": False}, {"$set": upd},
-                                                 projection={"_id": 0, "storage_path": 0}, return_document=True)
+                                                 projection={"_id": 0, "storage_path": 0, "slide_assets": 0}, return_document=True)
     if not res:
         raise HTTPException(status_code=404, detail="File not found")
-    return res
+    return _summary(res, t)
 
 
 @api.delete("/resources/{rid}")

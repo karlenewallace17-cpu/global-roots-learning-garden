@@ -6,7 +6,7 @@ import { useApi, SUBJECTS, weeksOf, errMsg } from "@/lib/api";
 import { useMe } from "@/context/MeContext";
 import { Pill, useWeekParams } from "@/components/WeekBar";
 import { Card, PageTitle, Btn, Empty, Loading, StatusBadge, Field } from "@/components/ui-kit";
-import { FileChip, KIND_LABELS, useOpenFile } from "@/components/LessonFiles";
+import { FileChip, KIND_LABELS } from "@/components/LessonFiles";
 
 const API = `${process.env.REACT_APP_BACKEND_URL}/api`;
 const Sel = ({ value, onChange, children, ...rest }) => (
@@ -61,7 +61,7 @@ function Uploader({ grade, week, onDone }) {
   );
 }
 
-function TeacherRow({ r, reload, onOpen }) {
+function TeacherRow({ r, reload }) {
   const api = useApi();
   const patch = async (body) => {
     await api("patch", `/resources/${r.id}`, body);
@@ -74,7 +74,7 @@ function TeacherRow({ r, reload, onOpen }) {
   };
   return (
     <div className="flex flex-wrap items-center gap-2" data-testid={`library-row-${r.id}`}>
-      <FileChip r={r} onOpen={onOpen} />
+      <FileChip r={r} />
       <Sel value={r.kind} onChange={(v) => patch({ kind: v })} data-testid={`row-kind-${r.id}`}>{Object.entries(KIND_LABELS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Sel>
       <Sel value={r.audience} onChange={(v) => patch({ audience: v })} data-testid={`row-audience-${r.id}`}><option value="all">Students & teachers</option><option value="teachers">Teachers only</option></Sel>
       <Sel value={r.week} onChange={(v) => patch({ week: Number(v) })} data-testid={`row-week-${r.id}`}>{Array.from({ length: 36 }, (_, i) => i + 1).map((w) => <option key={w} value={w}>Week {w}</option>)}</Sel>
@@ -86,7 +86,6 @@ function TeacherRow({ r, reload, onOpen }) {
 export default function Library() {
   const api = useApi();
   const { me } = useMe();
-  const open = useOpenFile();
   const { grade, params, set } = useWeekParams();
   const term = Number(params.get("term")) || 1;
   const [files, setFiles] = useState(null);
@@ -96,7 +95,6 @@ export default function Library() {
   useEffect(() => {
     load();
   }, [load]);
-  const onOpen = (r) => open(r).catch(() => toast.error("Could not open that file"));
   const shown = (files || []).filter((r) => r.title.toLowerCase().includes(q.toLowerCase()));
 
   return (
@@ -119,8 +117,8 @@ export default function Library() {
                 <StatusBadge tone={s === "math" ? "ok" : "info"}>{SUBJECTS[s]}</StatusBadge>
                 <div className="flex flex-col gap-2">
                   {shown.filter((r) => r.week === w && r.subject === s).map((r) => (teacher
-                    ? <TeacherRow key={r.id} r={r} reload={load} onOpen={onOpen} />
-                    : <div key={r.id}><FileChip r={r} onOpen={onOpen} /></div>))}
+                    ? <TeacherRow key={r.id} r={r} reload={load} />
+                    : <div key={r.id}><FileChip r={r} /></div>))}
                 </div>
               </div>
             ))}
