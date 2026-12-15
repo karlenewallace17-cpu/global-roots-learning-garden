@@ -28,7 +28,8 @@ function Uploader({ grade, week, onDone }) {
     for (const f of files) {
       const fd = new FormData();
       fd.append("file", f);
-      Object.entries({ ...meta, kind: guessKind(f.name), title: f.name.replace(/\.[^.]+$/, "") }).forEach(([k, v]) => fd.append(k, v));
+      const kind = guessKind(f.name);
+      Object.entries({ ...meta, kind, audience: kind === "answer_key" ? "teachers" : meta.audience, title: f.name.replace(/\.[^.]+$/, "") }).forEach(([k, v]) => fd.append(k, v));
       const res = await fetch(`${API}/resources`, { method: "POST", headers: { Authorization: `Bearer ${await getToken()}` }, body: fd });
       if (res.ok) ok += 1;
       else toast.error(`${f.name}: ${errMsg({ response: { data: await res.json().catch(() => ({})) } })}`);

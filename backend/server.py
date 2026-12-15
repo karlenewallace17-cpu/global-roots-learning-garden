@@ -624,7 +624,7 @@ async def upload_resource(file: UploadFile = File(...), grade: int = Form(..., g
                           audience: Audience = Form("all"), t: dict = Depends(teacher_only)):
     data = await file.read()
     name = file.filename or "lesson"
-    meta = {"grade": grade, "week": week, "subject": subject, "kind": kind, "audience": audience,
+    meta = {"grade": grade, "week": week, "subject": subject, "kind": kind, "audience": "teachers" if kind == "answer_key" else audience,
             "title": (title.strip() or name.rsplit(".", 1)[0])[:160]}
     doc = await store_resource(data, name, meta, t)
     if doc["ext"] == "pptx":
@@ -673,7 +673,10 @@ async def get_slides(rid: str, member: dict = Depends(current_member)):
     r = await db.resources.find_one({"id": rid, "is_deleted": False, "slides": {"$exists": True}}, {"_id": 0, "slides": 1, "audience": 1})
     if not r or (member.get("role") != "teacher" and r["audience"] != "all"):
         raise HTTPException(status_code=404, detail="No slide preview for this file")
-    return r["slides"]
+    deck = r["slides"]
+    if member.get("role") != "teacher":
+        deck = {**deck, "slides": [{**s, "notes": ""} for s in deck["slides"]]}
+    return deck
 
 
 @api.get("/resources/{rid}/asset/{key}")
@@ -701,11 +704,14 @@ class QuizQ(BaseModel):
     @model_validator(mode="after")
     def _choice(self):
         if self.type == "choice":
-            self.options = [o for o in self.options if o.strip()]
-            if len(self.options) < 2:
-                raise ValueError("choice questions need at least 2 options")
-            if self.answer_index is None or not 0 <= self.answer_index < len(self.options):
+            correct = self.options[self.answer_index] if self.answer_index is not None and 0 <= self.answer_index < len(self.options) else None
+            kept = [i for i, o in enumerate(self.options) if o.strip()]
+            if self.answer_index not in kept:
                 raise ValueError("choice questions need a correct answer")
+            self.answer_index = kept.index(self.answer_index)
+            self.options = [self.options[i] for i in kept]
+            if len(self.options) < 2 or correct is None:
+                raise ValueError("choice questions need at least 2 options")
         return self
 
 
@@ -795,8 +801,10 @@ async def download_resource(rid: str, member: dict = Depends(current_member)):
         data, _ = await run_in_threadpool(get_object, r["storage_path"])
     except requests.HTTPError:
         raise HTTPException(status_code=502, detail="Could not fetch the file from storage. Please try again.")
-    safe = r["original_filename"].replace('"', "")
-    return Response(content=data, media_type=r["content_type"], headers={"Content-Disposition": f'inline; filename="{safe}"'})
+    from urllib.parse import quote
+    ascii_name = r["original_filename"].encode("ascii", "ignore").decode().replace('"', "") or f"lesson.{r['ext']}"
+    disp = f"inline; filename=\"{ascii_name}\"; filename*=UTF-8''{quote(r['original_filename'])}"
+    return Response(content=data, media_type=r["content_type"], headers={"Content-Disposition": disp})
 
 
 @api.patch("/resources/{rid}")

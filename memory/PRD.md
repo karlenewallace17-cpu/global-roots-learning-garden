@@ -21,6 +21,9 @@ Each person picks their role at onboarding; students join via teacher class code
 - All MVP features above; 36 seeded weeks (G1–6, W1–3, math+ela); Bulk import with validation, template, export, coverage grid.
 - Lesson Library: teacher multi-file upload (PDF/PPTX/DOCX/images/audio/video ≤30MB) tagged grade/week/subject, kind, audience; re-tag/remove; files appear on Seminar/Vedic/RDW pages for that week. "Who Am I?" slides (all) + worksheet with answer key (teachers only) attached to Grade 1 · Week 1 · ELA.
 - Review fixes: students no longer receive Vedic steps/proof before solving; ELA imports require a 3–5 question Book Ticket; ladder checks claimed atomically (no double submit); stale week loads ignored.
+- In-app slide preview for .pptx (positioned text/images, thumbnails, Present fullscreen, teacher-only speaker notes).
+- AI activities (Claude via Emergent key): teacher turns PDF/PPTX/DOCX into an on-screen activity, edits, publishes; students answer and get scored (≥85% target); works even when the original file is teachers-only. "Who Am I?" activity published.
+- Fixes: answer keys always teachers-only; editing options keeps the right answer; Unicode filenames open; speaker notes hidden from students.
 
 ## Backlog
 - P1: Turn uploaded lesson files into interactive weeks (extract quiz questions into Book Tickets); PPTX in-browser preview.
