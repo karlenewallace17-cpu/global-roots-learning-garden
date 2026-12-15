@@ -1,93 +1,534 @@
 import asyncio
-from contextlib import suppress
-from fastapi import FastAPI, APIRouter, Query
-from dotenv import load_dotenv
-from starlette.middleware.cors import CORSMiddleware
-from motor.motor_asyncio import AsyncIOMotorClient
-from pymongo import ASCENDING, DESCENDING, IndexModel
 import os
 import logging
-from pathlib import Path
-from pydantic import BaseModel, Field, ConfigDict
-from typing import List
+import random
+import string
 import uuid
+from contextlib import suppress
 from datetime import datetime, timezone
+from pathlib import Path
+from typing import Literal, Optional
 
+import requests
+from dotenv import load_dotenv
+from fastapi import FastAPI, APIRouter, Depends, HTTPException, Query
+from motor.motor_asyncio import AsyncIOMotorClient
+from pydantic import BaseModel, ConfigDict, Field, conint, model_validator
+from pymongo import ASCENDING, DESCENDING, IndexModel
+from starlette.concurrency import run_in_threadpool
+from starlette.middleware.cors import CORSMiddleware
 
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
 
-# MongoDB connection
-mongo_url = os.environ['MONGO_URL']
-client = AsyncIOMotorClient(mongo_url)
+try:
+    from backend.clerk_auth import clerk_router, require_user
+    from backend.ladder import DOMAINS, FOCUS_SKILLS, make_check
+    from backend.seed_data import build_seed
+except ModuleNotFoundError:
+    from clerk_auth import clerk_router, require_user
+    from ladder import DOMAINS, FOCUS_SKILLS, make_check
+    from seed_data import build_seed
+
+client = AsyncIOMotorClient(os.environ['MONGO_URL'])
 db = client[os.environ['DB_NAME']]
 
-# One entry per collection: every field a route filters, sorts or dedupes on. Add the index in the same edit as the query.
 INDEXES: dict[str, list[IndexModel]] = {
-    "status_checks": [
-        IndexModel([("id", ASCENDING)], name="id", unique=True),
-        IndexModel([("timestamp", DESCENDING)], name="timestamp_desc"),
-    ],
+    "users": [IndexModel([("user_id", ASCENDING)], name="user_id", unique=True),
+              IndexModel([("class_id", ASCENDING)], name="class_id")],
+    "classes": [IndexModel([("id", ASCENDING)], name="id", unique=True),
+                IndexModel([("code", ASCENDING)], name="code", unique=True),
+                IndexModel([("teacher_id", ASCENDING)], name="teacher_id")],
+    "curriculum": [IndexModel([("grade", ASCENDING), ("week", ASCENDING), ("subject", ASCENDING)], name="gws", unique=True),
+                   IndexModel([("term", ASCENDING)], name="term")],
+    "work": [IndexModel([("user_id", ASCENDING), ("kind", ASCENDING), ("grade", ASCENDING), ("week", ASCENDING)], name="ukgw", unique=True)],
+    "ladder_progress": [IndexModel([("user_id", ASCENDING), ("domain", ASCENDING)], name="ud", unique=True)],
+    "ladder_checks": [IndexModel([("id", ASCENDING)], name="id", unique=True)],
+    "notes": [IndexModel([("student_id", ASCENDING), ("created_at", DESCENDING)], name="student_created")],
 }
 
 
 async def ensure_indexes() -> None:
     for collection, models in INDEXES.items():
-        for model in models:  # one at a time so a bad spec skips only itself
+        for model in models:
             try:
                 await db[collection].create_indexes([model])
-            except Exception as exc:  # never block boot on an index; the log line names what to fix
+            except Exception as exc:
                 logging.getLogger(__name__).error("ensure_indexes(%s.%s): %s", collection, model.document["name"], exc)
 
-# Create the main app without a prefix
+
 app = FastAPI()
-
-# Create a router with the /api prefix
-api_router = APIRouter(prefix="/api")
+api = APIRouter(prefix="/api")
 
 
-# Define Models
-class StatusCheck(BaseModel):
-    model_config = ConfigDict(extra="ignore")  # Ignore MongoDB's _id field
-    
-    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
-    client_name: str
-    timestamp: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+def now_iso() -> str:
+    return datetime.now(timezone.utc).isoformat()
 
-class StatusCheckCreate(BaseModel):
-    client_name: str
 
-# Add your routes to the router instead of directly to app
-@api_router.get("/")
-async def root():
-    return {"message": "Hello World"}
+def term_of(week: int) -> int:
+    return (week - 1) // 12 + 1
 
-@api_router.post("/status", response_model=StatusCheck)
-async def create_status_check(input: StatusCheckCreate):
-    status_dict = input.model_dump()
-    status_obj = StatusCheck(**status_dict)
-    
-    # Convert to dict and serialize datetime to ISO string for MongoDB
-    doc = status_obj.model_dump()
-    doc['timestamp'] = doc['timestamp'].isoformat()
-    
-    _ = await db.status_checks.insert_one(doc)
-    return status_obj
 
-@api_router.get("/status", response_model=List[StatusCheck])
-async def get_status_checks(limit: int = Query(20, ge=1, le=100)):
-    # Exclude MongoDB's _id field from the query results
-    status_checks = await db.status_checks.find({}, {"_id": 0}).sort("timestamp", -1).limit(limit).to_list(limit)
-    
-    # Convert ISO string timestamps back to datetime objects
-    for check in status_checks:
-        if isinstance(check['timestamp'], str):
-            check['timestamp'] = datetime.fromisoformat(check['timestamp'])
-    
-    return status_checks
+# ---------- auth / roles ----------
+async def current_member(user: dict = Depends(require_user)) -> dict:
+    doc = await db.users.find_one({"user_id": user["user_id"]}, {"_id": 0})
+    return doc or {"user_id": user["user_id"], "role": None}
 
-# Include the router in the main app
-app.include_router(api_router)
+
+def require_role(role: str):
+    async def check(member: dict = Depends(current_member)) -> dict:
+        if member.get("role") != role:
+            raise HTTPException(status_code=403, detail="Not allowed")
+        return member
+    return check
+
+
+teacher_only = require_role("teacher")
+student_only = require_role("student")
+
+
+def _clerk_email(user_id: str) -> str:
+    r = requests.get(f"https://api.clerk.com/v1/users/{user_id}", timeout=10,
+                     headers={"Authorization": f"Bearer {os.environ['CLERK_SECRET_KEY']}", "User-Agent": "emergent-app"})
+    r.raise_for_status()
+    emails = r.json().get("email_addresses") or []
+    return emails[0]["email_address"] if emails else ""
+
+
+class OnboardIn(BaseModel):
+    role: Literal["student", "teacher"]
+    name: str = Field(min_length=1, max_length=80)
+    grade: Optional[conint(ge=1, le=6)] = None
+
+
+class ProfileIn(BaseModel):
+    name: Optional[str] = Field(default=None, min_length=1, max_length=80)
+    grade: Optional[conint(ge=1, le=6)] = None
+
+
+async def _class_summary(class_id):
+    if not class_id:
+        return None
+    return await db.classes.find_one({"id": class_id}, {"_id": 0, "id": 1, "name": 1, "code": 1, "teacher_name": 1})
+
+
+@api.get("/me")
+async def me(member: dict = Depends(current_member)):
+    return {**member, "class": await _class_summary(member.get("class_id"))}
+
+
+@api.post("/me/onboard")
+async def onboard(body: OnboardIn, member: dict = Depends(current_member)):
+    if member.get("role"):
+        raise HTTPException(status_code=400, detail="Role already chosen")
+    if body.role == "student" and not body.grade:
+        raise HTTPException(status_code=422, detail="Students must choose a grade")
+    email = await run_in_threadpool(_clerk_email, member["user_id"])
+    doc = {"user_id": member["user_id"], "role": body.role, "name": body.name.strip(), "email": email,
+           "grade": body.grade, "class_id": None, "focus_skill": None, "created_at": now_iso()}
+    await db.users.update_one({"user_id": member["user_id"]}, {"$setOnInsert": doc}, upsert=True)
+    return await db.users.find_one({"user_id": member["user_id"]}, {"_id": 0})
+
+
+@api.patch("/me")
+async def update_me(body: ProfileIn, member: dict = Depends(current_member)):
+    if not member.get("role"):
+        raise HTTPException(status_code=400, detail="Finish onboarding first")
+    upd = {k: v for k, v in body.model_dump().items() if v is not None}
+    if upd:
+        await db.users.update_one({"user_id": member["user_id"]}, {"$set": upd})
+    return await db.users.find_one({"user_id": member["user_id"]}, {"_id": 0})
+
+
+# ---------- classes ----------
+class ClassIn(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+    grade: conint(ge=1, le=6)
+
+
+class JoinIn(BaseModel):
+    code: str = Field(min_length=4, max_length=10)
+
+
+class FocusIn(BaseModel):
+    focus_skill: Optional[str] = None
+
+
+class NoteIn(BaseModel):
+    note: str = Field(min_length=1, max_length=1000)
+    check_type: Literal["oral", "fact", "classwork"] = "oral"
+    ready: bool = False
+    skill: Optional[str] = None
+
+
+def _code() -> str:
+    return "".join(random.choices(string.ascii_uppercase.replace("O", "").replace("I", "") + "23456789", k=6))
+
+
+@api.post("/classes")
+async def create_class(body: ClassIn, t: dict = Depends(teacher_only)):
+    for _ in range(5):
+        doc = {"id": str(uuid.uuid4()), "code": _code(), "name": body.name.strip(), "grade": body.grade,
+               "teacher_id": t["user_id"], "teacher_name": t["name"], "created_at": now_iso()}
+        if not await db.classes.find_one({"code": doc["code"]}):
+            await db.classes.insert_one(doc)
+            doc.pop("_id", None)
+            return doc
+    raise HTTPException(status_code=500, detail="Could not create a class code")
+
+
+@api.get("/classes")
+async def list_classes(t: dict = Depends(teacher_only)):
+    classes = await db.classes.find({"teacher_id": t["user_id"]}, {"_id": 0}).sort("created_at", 1).to_list(100)
+    for c in classes:
+        c["student_count"] = await db.users.count_documents({"class_id": c["id"], "role": "student"})
+    return classes
+
+
+@api.post("/classes/join")
+async def join_class(body: JoinIn, s: dict = Depends(student_only)):
+    c = await db.classes.find_one({"code": body.code.strip().upper()}, {"_id": 0})
+    if not c:
+        raise HTTPException(status_code=404, detail="Class code not found")
+    await db.users.update_one({"user_id": s["user_id"]}, {"$set": {"class_id": c["id"]}})
+    return {"id": c["id"], "name": c["name"], "code": c["code"], "teacher_name": c["teacher_name"]}
+
+
+async def _own_class(class_id: str, t: dict) -> dict:
+    c = await db.classes.find_one({"id": class_id, "teacher_id": t["user_id"]}, {"_id": 0})
+    if not c:
+        raise HTTPException(status_code=404, detail="Class not found")
+    return c
+
+
+async def _own_student(class_id: str, student_id: str, t: dict) -> dict:
+    await _own_class(class_id, t)
+    s = await db.users.find_one({"user_id": student_id, "class_id": class_id, "role": "student"}, {"_id": 0})
+    if not s:
+        raise HTTPException(status_code=404, detail="Student not found")
+    return s
+
+
+@api.get("/classes/{class_id}/roster")
+async def roster(class_id: str, t: dict = Depends(teacher_only)):
+    c = await _own_class(class_id, t)
+    students = await db.users.find({"class_id": class_id, "role": "student"}, {"_id": 0}).sort("name", 1).to_list(500)
+    ids = [s["user_id"] for s in students]
+    progress = await db.ladder_progress.find({"user_id": {"$in": ids}}, {"_id": 0, "attempts": 0}).to_list(5000)
+    tickets = await db.work.find({"user_id": {"$in": ids}, "kind": "book_ticket"}, {"_id": 0, "user_id": 1, "score": 1, "week": 1, "updated_at": 1}).sort("updated_at", -1).to_list(5000)
+    notes = await db.notes.find({"student_id": {"$in": ids}, "teacher_id": t["user_id"]}, {"_id": 0}).sort("created_at", -1).to_list(5000)
+    for s in students:
+        uid = s["user_id"]
+        s["ladder"] = {p["domain"]: {k: p.get(k) for k in ("level", "streak", "needs_checkin", "last_score")} for p in progress if p["user_id"] == uid}
+        mine = [x for x in tickets if x["user_id"] == uid]
+        s["book_tickets"] = mine[:5]
+        s["notes"] = [n for n in notes if n["student_id"] == uid][:5]
+    return {"class": c, "students": students, "focus_skills": FOCUS_SKILLS}
+
+
+@api.patch("/classes/{class_id}/students/{student_id}/focus")
+async def set_focus(class_id: str, student_id: str, body: FocusIn, t: dict = Depends(teacher_only)):
+    await _own_student(class_id, student_id, t)
+    if body.focus_skill is not None and body.focus_skill not in FOCUS_SKILLS:
+        raise HTTPException(status_code=422, detail="Unknown focus skill")
+    await db.users.update_one({"user_id": student_id}, {"$set": {"focus_skill": body.focus_skill}})
+    return {"ok": True, "focus_skill": body.focus_skill}
+
+
+@api.post("/classes/{class_id}/students/{student_id}/notes")
+async def add_note(class_id: str, student_id: str, body: NoteIn, t: dict = Depends(teacher_only)):
+    await _own_student(class_id, student_id, t)
+    doc = {"id": str(uuid.uuid4()), "student_id": student_id, "teacher_id": t["user_id"], "class_id": class_id,
+           **body.model_dump(), "created_at": now_iso()}
+    await db.notes.insert_one(doc)
+    doc.pop("_id", None)
+    return doc
+
+
+# ---------- curriculum ----------
+Subject = Literal["math", "ela"]
+
+
+class TicketItem(BaseModel):
+    model_config = ConfigDict(extra="allow")
+    question: str
+    options: list[str] = Field(min_length=2, max_length=6)
+    answer_index: conint(ge=0)
+    kind: Literal["literal", "inferential"] = "literal"
+
+    @model_validator(mode="after")
+    def _idx(self):
+        if self.answer_index >= len(self.options):
+            raise ValueError("answer_index is out of range for options")
+        return self
+
+
+class VedicIn(BaseModel):
+    model_config = ConfigDict(extra="allow")
+    expression: str
+    operation: Literal["add", "sub", "mul"]
+    operands: list[int] = Field(min_length=2)
+    answer: int
+    sutra: str = ""
+    sutra_name: str = ""
+    context: str = ""
+    method_steps: list[str] = []
+    proof_type: Literal["area", "bond", "compensation"] = "bond"
+    proof_prompt: str = ""
+    proof_example: str = ""
+
+
+class RdwIn(BaseModel):
+    model_config = ConfigDict(extra="allow")
+    problem: str
+    answer: Optional[float] = None
+    unit: str = ""
+
+
+class WeekIn(BaseModel):
+    model_config = ConfigDict(extra="allow")
+    grade: conint(ge=1, le=6)
+    week: conint(ge=1, le=36)
+    subject: Subject
+    title: str = Field(min_length=1)
+    theme: str = ""
+    vedic: Optional[VedicIn] = None
+    rdw: Optional[RdwIn] = None
+    passage_title: Optional[str] = None
+    passage: Optional[str] = None
+    book_ticket: Optional[list[TicketItem]] = None
+
+    @model_validator(mode="after")
+    def _subject_fields(self):
+        if self.subject == "math" and not (self.vedic or self.rdw):
+            raise ValueError("math weeks need a 'vedic' and/or 'rdw' block")
+        if self.subject == "ela":
+            if not self.passage:
+                raise ValueError("ela weeks need a 'passage'")
+            if self.book_ticket is not None and not 3 <= len(self.book_ticket) <= 5:
+                raise ValueError("book_ticket needs 3–5 questions")
+        return self
+
+
+class ImportIn(BaseModel):
+    weeks: list[dict] = Field(min_length=1, max_length=1000)
+    dry_run: bool = False
+
+
+def _strip_answers(doc: dict) -> dict:
+    if doc.get("vedic"):
+        doc["vedic"] = {k: v for k, v in doc["vedic"].items() if k != "answer"}
+    if doc.get("rdw"):
+        doc["rdw"] = {k: v for k, v in doc["rdw"].items() if k != "answer"}
+    if doc.get("book_ticket"):
+        doc["book_ticket"] = [{k: v for k, v in q.items() if k != "answer_index"} for q in doc["book_ticket"]]
+    return doc
+
+
+@api.get("/curriculum")
+async def list_curriculum(grade: Optional[int] = Query(None, ge=1, le=6), term: Optional[int] = Query(None, ge=1, le=3),
+                          week: Optional[int] = Query(None, ge=1, le=36), subject: Optional[Subject] = None,
+                          member: dict = Depends(current_member)):
+    f = {k: v for k, v in {"grade": grade, "term": term, "week": week, "subject": subject}.items() if v is not None}
+    proj = {"_id": 0, "grade": 1, "week": 1, "term": 1, "subject": 1, "title": 1, "theme": 1, "is_sample": 1, "source": 1,
+            "reading_focus": 1, "vedic.sutra_name": 1, "vedic.expression": 1, "passage_title": 1}
+    return await db.curriculum.find(f, proj).sort([("grade", 1), ("week", 1), ("subject", 1)]).to_list(500)
+
+
+@api.get("/curriculum/week")
+async def get_week(grade: int = Query(..., ge=1, le=6), week: int = Query(..., ge=1, le=36), subject: Subject = Query(...),
+                   member: dict = Depends(current_member)):
+    doc = await db.curriculum.find_one({"grade": grade, "week": week, "subject": subject}, {"_id": 0})
+    if not doc:
+        raise HTTPException(status_code=404, detail="No content for this week yet")
+    return doc if member.get("role") == "teacher" else _strip_answers(doc)
+
+
+@api.get("/curriculum/coverage")
+async def coverage(t: dict = Depends(teacher_only)):
+    rows = await db.curriculum.aggregate([{"$group": {"_id": {"grade": "$grade", "subject": "$subject"}, "weeks": {"$push": "$week"}}}]).to_list(100)
+    return [{"grade": r["_id"]["grade"], "subject": r["_id"]["subject"], "weeks": sorted(r["weeks"])} for r in rows]
+
+
+@api.post("/curriculum/import")
+async def import_curriculum(body: ImportIn, t: dict = Depends(teacher_only)):
+    valid, errors = [], []
+    for i, raw in enumerate(body.weeks):
+        try:
+            w = WeekIn.model_validate(raw)
+        except Exception as e:
+            errors.append({"index": i, "error": str(e).split("\n", 1)[-1][:400]})
+            continue
+        doc = w.model_dump(exclude_none=True)
+        doc.update({"term": term_of(w.week), "is_sample": bool(raw.get("is_sample", False)),
+                    "source": raw.get("source") or f"Imported by {t['name']}", "updated_at": now_iso()})
+        valid.append(doc)
+    inserted = updated = 0
+    if not body.dry_run:
+        for doc in valid:
+            res = await db.curriculum.replace_one({"grade": doc["grade"], "week": doc["week"], "subject": doc["subject"]}, doc, upsert=True)
+            inserted += 1 if res.upserted_id else 0
+            updated += 0 if res.upserted_id else 1
+    return {"valid": len(valid), "inserted": inserted, "updated": updated, "errors": errors, "dry_run": body.dry_run}
+
+
+@api.get("/curriculum/export")
+async def export_curriculum(t: dict = Depends(teacher_only)):
+    return {"weeks": await db.curriculum.find({}, {"_id": 0}).sort([("grade", 1), ("week", 1), ("subject", 1)]).to_list(1000)}
+
+
+# ---------- student work ----------
+class WorkKey(BaseModel):
+    grade: conint(ge=1, le=6)
+    week: conint(ge=1, le=36)
+
+
+class VedicWorkIn(WorkKey):
+    mental_answer: int
+    proof: dict = {}
+
+
+class RdwWorkIn(WorkKey):
+    read_notes: str = Field("", max_length=4000)
+    draw_notes: str = Field("", max_length=4000)
+    draw_sketch: str = Field("", max_length=400000)
+    equation: str = Field("", max_length=500)
+    answer: Optional[float] = None
+    sentence: str = Field("", max_length=1000)
+    reflection: str = Field("", max_length=4000)
+
+
+class SeminarWorkIn(WorkKey):
+    responses: dict[str, str] = {}
+    self_check: dict[str, bool] = {}
+    goal: str = Field("", max_length=500)
+
+
+class TicketWorkIn(WorkKey):
+    answers: list[int]
+    book_title: str = Field("", max_length=200)
+
+
+async def _week_doc(grade, week, subject):
+    doc = await db.curriculum.find_one({"grade": grade, "week": week, "subject": subject}, {"_id": 0})
+    if not doc:
+        raise HTTPException(status_code=404, detail="No content for this week yet")
+    return doc
+
+
+async def _save_work(member, kind, body: WorkKey, data: dict):
+    key = {"user_id": member["user_id"], "kind": kind, "grade": body.grade, "week": body.week}
+    await db.work.update_one(key, {"$set": {**data, "updated_at": now_iso()}, "$inc": {"attempts": 1},
+                                   "$setOnInsert": {"created_at": now_iso()}}, upsert=True)
+    return await db.work.find_one(key, {"_id": 0})
+
+
+@api.post("/work/vedic")
+async def submit_vedic(body: VedicWorkIn, member: dict = Depends(current_member)):
+    doc = await _week_doc(body.grade, body.week, "math")
+    if not doc.get("vedic"):
+        raise HTTPException(status_code=404, detail="No Vedic card this week")
+    correct = body.mental_answer == doc["vedic"]["answer"]
+    return await _save_work(member, "vedic", body, {"mental_answer": body.mental_answer, "proof": body.proof, "correct": correct})
+
+
+@api.post("/work/rdw")
+async def submit_rdw(body: RdwWorkIn, member: dict = Depends(current_member)):
+    doc = await _week_doc(body.grade, body.week, "math")
+    expected = (doc.get("rdw") or {}).get("answer")
+    correct = None if expected is None or body.answer is None else abs(body.answer - expected) < 1e-9
+    data = body.model_dump(exclude={"grade", "week"})
+    return await _save_work(member, "rdw", body, {**data, "correct": correct})
+
+
+@api.post("/work/seminar")
+async def submit_seminar(body: SeminarWorkIn, member: dict = Depends(current_member)):
+    await _week_doc(body.grade, body.week, "ela")
+    return await _save_work(member, "seminar", body, body.model_dump(exclude={"grade", "week"}))
+
+
+@api.post("/work/book-ticket")
+async def submit_ticket(body: TicketWorkIn, member: dict = Depends(current_member)):
+    doc = await _week_doc(body.grade, body.week, "ela")
+    ticket = doc.get("book_ticket") or []
+    if len(body.answers) != len(ticket):
+        raise HTTPException(status_code=422, detail="Answer every question")
+    results = [a == q["answer_index"] for a, q in zip(body.answers, ticket)]
+    score = round(100 * sum(results) / len(results))
+    return await _save_work(member, "book_ticket", body, {"answers": body.answers, "results": results, "score": score,
+                                                          "met_target": score >= 85, "book_title": body.book_title})
+
+
+@api.get("/work/mine")
+async def my_work(grade: int = Query(..., ge=1, le=6), week: int = Query(..., ge=1, le=36), member: dict = Depends(current_member)):
+    rows = await db.work.find({"user_id": member["user_id"], "grade": grade, "week": week}, {"_id": 0}).to_list(10)
+    return {r["kind"]: r for r in rows}
+
+
+# ---------- mastery ladder ----------
+class LadderSubmitIn(BaseModel):
+    answers: list[Optional[int]]
+
+
+async def _progress(uid, domain):
+    p = await db.ladder_progress.find_one({"user_id": uid, "domain": domain}, {"_id": 0})
+    return p or {"user_id": uid, "domain": domain, "level": 1, "streak": 0, "needs_checkin": False, "last_score": None, "attempts": []}
+
+
+@api.get("/ladder")
+async def ladder(member: dict = Depends(current_member)):
+    out = []
+    for key, name in DOMAINS.items():
+        p = await _progress(member["user_id"], key)
+        out.append({**p, "name": name, "attempts": p.get("attempts", [])[-10:]})
+    return out
+
+
+@api.post("/ladder/{domain}/check")
+async def new_check(domain: str, member: dict = Depends(current_member)):
+    if domain not in DOMAINS:
+        raise HTTPException(status_code=404, detail="Unknown domain")
+    p = await _progress(member["user_id"], domain)
+    questions, answers = make_check(domain, p["level"])
+    doc = {"id": str(uuid.uuid4()), "user_id": member["user_id"], "domain": domain, "level": p["level"],
+           "questions": questions, "answers": answers, "done": False, "created_at": now_iso()}
+    await db.ladder_checks.insert_one(doc)
+    return {"id": doc["id"], "domain": domain, "level": p["level"], "questions": questions}
+
+
+@api.post("/ladder/checks/{check_id}/submit")
+async def submit_check(check_id: str, body: LadderSubmitIn, member: dict = Depends(current_member)):
+    c = await db.ladder_checks.find_one({"id": check_id, "user_id": member["user_id"]}, {"_id": 0})
+    if not c:
+        raise HTTPException(status_code=404, detail="Check not found")
+    if c["done"]:
+        raise HTTPException(status_code=400, detail="This check was already submitted")
+    if len(body.answers) != len(c["answers"]):
+        raise HTTPException(status_code=422, detail="Answer every question")
+    results = [a == b for a, b in zip(body.answers, c["answers"])]
+    score = round(100 * sum(results) / len(results))
+    p = await _progress(member["user_id"], c["domain"])
+    streak = p["streak"] + 1 if score == 100 and c["level"] == p["level"] else 0
+    level, unlocked = p["level"], False
+    if streak >= 3 and level < 10:
+        level, streak, unlocked = level + 1, 0, True
+    attempt = {"level": c["level"], "score": score, "at": now_iso()}
+    await db.ladder_progress.update_one(
+        {"user_id": member["user_id"], "domain": c["domain"]},
+        {"$set": {"level": level, "streak": streak, "needs_checkin": score < 60, "last_score": score},
+         "$push": {"attempts": {"$each": [attempt], "$slice": -50}}}, upsert=True)
+    await db.ladder_checks.update_one({"id": check_id}, {"$set": {"done": True, "score": score}})
+    return {"score": score, "results": results, "correct_answers": c["answers"], "level": level, "streak": streak,
+            "unlocked": unlocked, "needs_checkin": score < 60}
+
+
+@api.get("/focus-skills")
+async def focus_skills():
+    return FOCUS_SKILLS
+
+
+app.include_router(api)
+app.include_router(clerk_router)
 
 app.add_middleware(
     CORSMiddleware,
@@ -97,20 +538,22 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Configure logging
-logging.basicConfig(
-    level=logging.INFO,
-    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
-)
+logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
 logger = logging.getLogger(__name__)
 
+
+async def seed_curriculum():
+    for doc in build_seed():
+        await db.curriculum.update_one({"grade": doc["grade"], "week": doc["week"], "subject": doc["subject"]},
+                                       {"$setOnInsert": {**doc, "updated_at": now_iso()}}, upsert=True)
+
+
 @app.on_event("startup")
-async def start_index_build():
-    app.state.index_task = asyncio.create_task(ensure_indexes())  # background: a big index build must not block boot
+async def startup():
+    await ensure_indexes()
+    await seed_curriculum()
+
 
 @app.on_event("shutdown")
 async def shutdown_db_client():
-    app.state.index_task.cancel()  # stop a build still running before its client closes
-    with suppress(asyncio.CancelledError):
-        await app.state.index_task
     client.close()

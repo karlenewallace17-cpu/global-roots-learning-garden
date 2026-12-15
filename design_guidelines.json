@@ -1,0 +1,111 @@
+{
+  "name": "Global Roots: Gifted & Talented Studio",
+  "description": "Caribbean primary enrichment studio for Grades 1–6 math & ELA; student self-paced mastery & teacher grouping board on desktop and tablet",
+  "build_now": "Deliver weekly curriculum navigator with Grade/Term/Week filters, interactive Vedic Math Speed+Proof lab (Beejank checker), RDW workspace, Mastery ladder, and teacher grouping board with bulk JSON import & print mode.",
+  "tokens": {
+    "colors": {
+      "primary": "#007F4E",
+      "on-primary": "#ffffff",
+      "primary-container": "#E6F5EE",
+      "on-primary-container": "#004D2E",
+      "background": "#FDF6E8",
+      "surface": "#ffffff",
+      "surface-container": "#F5EEDC",
+      "on-surface": "#1F2937",
+      "on-surface-variant": "#4B5563",
+      "outline": "#9CA3AF",
+      "outline-variant": "#E5E1D5",
+      "error": "#ED7665",
+      "on-error": "#ffffff",
+      "error-container": "#FDF0EE",
+      "on-error-container": "#8C281B",
+      "success-container": "#E6F5EE",
+      "on-success-container": "#004D2E",
+      "warning-container": "#FEF7DF",
+      "on-warning-container": "#7A5800",
+      "info-container": "#E6F2F8",
+      "on-info-container": "#003D59",
+      "chart-1": "#007F4E",
+      "chart-2": "#0072A3",
+      "chart-3": "#ED7665",
+      "chart-4": "#F7CC4B"
+    },
+    "typography": {
+      "headline-lg": { "fontFamily": "Plus Jakarta Sans", "fontSize": "24px", "fontWeight": 700, "lineHeight": 1.25 },
+      "headline-md": { "fontFamily": "Plus Jakarta Sans", "fontSize": "18px", "fontWeight": 600, "lineHeight": 1.35 },
+      "body-md": { "fontFamily": "Plus Jakarta Sans", "fontSize": "14px", "fontWeight": 400, "lineHeight": 1.5 },
+      "label-lg": { "fontFamily": "Plus Jakarta Sans", "fontSize": "14px", "fontWeight": 600, "lineHeight": 1.4 },
+      "label-md": { "fontFamily": "Plus Jakarta Sans", "fontSize": "12px", "fontWeight": 600, "lineHeight": 1.4 },
+      "number-lg": { "fontFamily": "Plus Jakarta Sans", "fontSize": "28px", "fontWeight": 700, "lineHeight": 1.2, "fontFeature": "tnum" },
+      "body-lg": { "fontFamily": "Plus Jakarta Sans", "fontSize": "16px", "fontWeight": 400, "lineHeight": 1.6 },
+      "display-lg": { "fontFamily": "Plus Jakarta Sans", "fontSize": "36px", "fontWeight": 800, "lineHeight": 1.15 }
+    },
+    "rounded": { "sm": "4px", "md": "8px", "lg": "12px", "full": "9999px" },
+    "spacing": { "base": "4px", "sm": "8px", "md": "16px", "lg": "24px", "xl": "32px", "control": "38px", "row": "44px", "content-max": "1280px" },
+    "components": {
+      "button-primary": { "backgroundColor": "{colors.primary}", "textColor": "{colors.on-primary}", "rounded": "{rounded.md}", "height": "{spacing.control}" },
+      "button-secondary": { "backgroundColor": "{colors.surface}", "textColor": "{colors.on-surface}", "rounded": "{rounded.md}", "height": "{spacing.control}" },
+      "input": { "backgroundColor": "{colors.surface}", "textColor": "{colors.on-surface}", "rounded": "{rounded.md}", "height": "{spacing.control}" },
+      "nav-item-active": { "backgroundColor": "{colors.primary-container}", "textColor": "{colors.on-primary-container}", "rounded": "{rounded.md}" },
+      "table-header": { "backgroundColor": "{colors.surface-container}", "textColor": "{colors.on-surface-variant}", "height": "40px" },
+      "table-row": { "backgroundColor": "{colors.surface}", "textColor": "{colors.on-surface}", "height": "{spacing.row}" },
+      "badge-status": { "backgroundColor": "{colors.success-container}", "textColor": "{colors.on-success-container}", "rounded": "{rounded.full}" }
+    }
+  },
+  "guidelines": {
+    "overview": [
+      "Category: education; sub-category: Caribbean primary G&T enrichment platform (Grades 1–6).",
+      "Users and usage: primary school students and classroom teachers; desktop/tablet in classroom or home; daily during enrichment blocks to solve multi-step math/ELA challenges, verify digit-sums, log reflections, track mastery levels, and print worksheets.",
+      "What suits it: high-readability warm Caribbean academic palette (Emerald #007F4E primary, Ocean #0072A3 secondary, Sunshine #F7CC4B accents, Coral #ED7665 prompts, Cream #FDF6E8 canvas); large clear tap targets, supportive feedback without gamey point leaderboards, and a dedicated high-contrast printable stylesheet for low-resource classroom printouts.",
+      "Concept: Caribbean Scholastic Studio with Math Proof Mats and Socratic Inquiry tickets. Brand moment: inviting island palm crest badge with warm cream backdrop, confident emerald banner, and grade-band switcher.",
+      "User choices: Emerald #007F4E, Ocean Blue #0072A3, Sunshine #F7CC4B, Coral #ED7665, Cream #FDF6E8 backgrounds; role picker at onboarding (Student/Teacher) with class code join; text-only reflections (no audio store needed); 36-week coverage with Weeks 1–3 pre-seeded; teacher bulk JSON import tool; printable offline view.",
+      "This design is deliberate: its fonts, colours, flat surfaces, spacing and calm motion take precedence over generic visual defaults."
+    ],
+    "colors": [
+      "Brand primary Emerald (#007F4E) inspired by Caribbean rainforest flora; paired with Ocean Blue (#0072A3) for deep inquiry, Sunshine (#F7CC4B) for warm focus accents, Coral (#ED7665) for Socratic framing cards, and warm Cream (#FDF6E8) for page backgrounds.",
+      "The primary marks active navigation tabs, action buttons, and mastery unlock badges; Ocean Blue guides secondary actions and Vedic proof highlights.",
+      "Statuses: Mastery Unlocked / Pass to success-container (#E6F5EE); In Progress / Review to warning-container (#FEF7DF); Needs Focus / Re-check to error-container (#FDF0EE); Socratic Framing / Question to info-container (#E6F2F8); Locked to surface-container (#F5EEDC)."
+    ],
+    "typography": [
+      "Plus Jakarta Sans from Google Fonts at 400, 600, 700, and 800: clean geometric modern sans with warm friendly curves for young scholars and sharp legibility in dense formula rows.",
+      "Labels 12px in on-surface-variant (#4B5563). Grade indicators, Week badges, Beejank digit sums, and Mastery Ladder levels in bold tabular numerals. Plain sentence case across all student prompt cards."
+    ],
+    "layout": [
+      "Navigation: top utility header (brand crest, Role badge, Class Code, Grade switcher, Print View button, Sign Out) + secondary subject pill bar (Weekly Hub, Vedic Math Lab, Mastery Ladder, RDW Workspace, Socratic & Book Ticket, Teacher Grouping Board).",
+      "Content max 1280px with 20px gutters; cards have 16px padding on 1px #E5E1D5 borders on warm cream #FDF6E8 canvas.",
+      "Breakpoints: desktop >= 1024px; tablet 768–1023px; mobile < 768px with horizontal scrolling grade/subject pills, stacked Vedic step tiles, and full-width print trigger button."
+    ],
+    "elevation_and_depth": [
+      "Flat crisp pedagogical design: 1px outline-variant (#E5E1D5) borders on pure white #ffffff cards over cream #FDF6E8 backdrop; light 0 2px 4px rgba(0,0,0,0.04) on interactive workspace mats."
+    ],
+    "shapes": [
+      "8px radius on cards, inputs, and action buttons; 12px on interactive inquiry step containers; fully round for grade badges and Beejank calculation bubbles."
+    ],
+    "components": [
+      "States: hover subtle emerald tint (#E6F5EE), focus 2px primary ring (#007F4E), disabled 50% opacity, active buttons show compact loading spinner.",
+      "Vedic Math Speed + Proof Card: 3 vertical sections: (1) Untimed mental math trigger, (2) Interactive Singapore Area Model / Visual Decomposition proof box, and (3) Automatic Beejank (digit-sum) validation badge that dynamically reduces both sides of equation to single digits with step-by-step visual feedback.",
+      "Mastery Ladder: Levels 1–10 progress rail per domain; visual indicators showing consecutive 100% check counter (Requires 3 consecutive 100% scores to unlock next level).",
+      "Read-Draw-Write (RDW) Mat: 4-step structured split view (1: Read text prompt, 2: Draw bar model sketch pad / text notes, 3: Write equation & answer statement, 4: Student text reflection response).",
+      "Socratic Seminar & Book Ticket Card: 5 Content Framing Question tabs (Wonder, Organize, Reveal, Distill, Know), seminar sentence starter chips (e.g., 'Evidence in the text demonstrates...', 'I build upon what my peer noted...'), and a 3-question Book Ticket quiz with instant 85% mastery score banner.",
+      "Teacher Focus-Skill Board: Matrix grid grouping roster by Focus Skill (e.g., Multi-Digit Vedic Decomposition, Fractional Area Models, Socratic Distillation) with quick 1-minute oral/fact check notes recorder and quick ladder override.",
+      "Bulk JSON Importer: Modal/view with JSON schema sample, instant syntax validator, import preview count, and sample 36-week loader.",
+      "Printable Offline View: Clean black-and-white / high-contrast view hiding non-essential navigation, formatted for standard 8.5x11 paper with student name/date headers."
+    ],
+    "dos_and_donts": [
+      "Do: Provide instant Beejank digit-sum calculation (e.g. 97 x 96 = 9312; 7 x 6 = 42 -> 6; 9+3+1+2 = 15 -> 6, Match!); celebrate non-timed effort; support quick printout for any week's card.",
+      "Don't: Add competitive leaderboard ranks or countdown timers; don't use harsh dark modes; don't trap teachers in rigid manual record keeping without JSON export/import."
+    ]
+  },
+  "screens": [
+    "1. `/` Weekly Extension Hub: Students & Teachers; answers 'What enrichment challenge is scheduled for my Grade and Week?'; Grade selector (1-6), Term filter (1-3), Week pills (1-36), Subject toggle (Math G&T / ELA G&T), overview cards for Vedic Lab, Mastery Ladder, RDW Mat, and Socratic Book Ticket; main action 'Open Challenge'.",
+    "2. `/vedic-lab` Vedic Math Speed + Proof Lab: Students; answers 'How do I solve mentally and prove it using Singapore area models and Beejank checks?'; Problem card, Area model step-by-step sketch/breakdown, Beejank digit-sum live evaluator, and submission log; main action 'Verify with Beejank'.",
+    "3. `/mastery-ladder` Untimed Mastery Ladder: Students; answers 'Which level am I working on and how many clean checks to unlock the next level?'; Level 1-10 domain progression map, 3-consecutive-pass progress indicator, practice set with step-by-step check; main action 'Submit Level Check'.",
+    "4. `/rdw-mat` Read-Draw-Write Workspace: Students; answers 'How do I break down word problems with Singapore bar models and text reflections?'; Problem scenario, Digital Bar Model builder/drawing canvas, Equation & sentence synthesizer, Text reflection notes; main action 'Save RDW Mat'.",
+    "5. `/socratic-seminar` ELA Socratic & Book Ticket: Students; answers 'How do I analyze the text using the 5 Framing Questions and pass my Book Ticket?'; 5 Framing questions guide, Sentence frames bank, 3-question Book Ticket with 85% mastery threshold indicator; main action 'Submit Book Ticket'.",
+    "6. `/teacher-dashboard` Teacher Grouping Board & Bulk Import: Teachers; answers 'How are my students grouped by focus skills and how do I manage curriculum data?'; Class roster grid grouped by current Ladder Level & Skill need, 1-minute oral check note drawer, 36-week JSON bulk curriculum importer, and One-Click Print view generator; main action 'Import Curriculum JSON'."
+  ],
+  "first_run": [
+    "Demo data: 12 pre-seeded Grade 1–6 Term 1 Weeks 1–3 enrichment modules across Math & ELA with authentic Caribbean contextual word problems (e.g., mango harvest distributions, coral reef marine conservation ratios, cricket match statistics, carnival textile pattern geometry); 8 demo students with authentic ladder states and oral check notes.",
+    "Role onboarding allows one-click switching between Student (Grade 4 demo student) and Teacher (Ms. Althea Clarke, Grade 4 Enrichment Lead, Class Code 'CARIB-G4') with instant demo data loading."
+  ]
+}

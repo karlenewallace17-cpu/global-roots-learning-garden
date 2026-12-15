@@ -1,57 +1,83 @@
-import { useEffect } from "react";
 import "@/App.css";
-import { BrowserRouter, Routes, Route } from "react-router-dom";
-import axios from "axios";
-import { HOME } from "@/constants/testIds";
+import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import { Show, SignIn, SignUp } from "@clerk/react";
+import { Toaster } from "@/components/ui/sonner";
+import ClerkAuthProvider from "@/components/auth/ClerkAuthProvider";
+import { MeProvider, useMe } from "@/context/MeContext";
+import AppShell, { Crest } from "@/components/AppShell";
+import Landing from "@/pages/Landing";
+import Onboarding from "@/pages/Onboarding";
+import Hub from "@/pages/Hub";
+import VedicLab from "@/pages/VedicLab";
+import Ladder from "@/pages/Ladder";
+import RdwMat from "@/pages/RdwMat";
+import Seminar from "@/pages/Seminar";
+import TeacherBoard from "@/pages/TeacherBoard";
+import TeacherImport from "@/pages/TeacherImport";
+import PrintView from "@/pages/PrintView";
+import { Loading } from "@/components/ui-kit";
 
-const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
-const API = `${BACKEND_URL}/api`;
+const AuthPage = ({ children }) => (
+  <div className="min-h-screen flex flex-col items-center justify-center gap-6 px-4 py-10">
+    <Crest />
+    {children}
+  </div>
+);
 
-const Home = () => {
-  const helloWorldApi = async () => {
-    try {
-      const response = await axios.get(`${API}/`);
-      console.log(response.data.message);
-    } catch (e) {
-      console.error(e, `errored out requesting / api`);
-    }
-  };
-
-  useEffect(() => {
-    helloWorldApi();
-  }, []);
-
-  return (
-    // The marker attribute below lets the platform probe detect the stock splash — remove it with this page
-    <div data-emergent-splash>
-      <header className="App-header">
-        <a
-          data-testid={HOME.emergentLink}
-          className="App-link"
-          href="https://emergent.sh"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <img src="https://avatars.githubusercontent.com/in/1201222?s=120&u=2686cf91179bbafbc7a71bfbc43004cf9ae1acea&v=4" />
-        </a>
-        <p className="mt-5">Building something incredible ~!</p>
-      </header>
-    </div>
-  );
+const TeacherOnly = ({ children }) => {
+  const { me } = useMe();
+  return me?.role === "teacher" ? children : <Navigate to="/hub" replace />;
 };
 
-function App() {
+function Gate() {
+  const { me, error, refresh } = useMe();
+  if (error) return <div className="p-10 text-center">Could not load your profile. <button className="underline" onClick={refresh}>Try again</button></div>;
+  if (!me) return <Loading />;
+  if (!me.role) return <Onboarding />;
+  const home = me.role === "teacher" ? "/teacher" : "/hub";
   return (
-    <div className="App">
-      <BrowserRouter>
-        <Routes>
-          <Route path="/" element={<Home />}>
-            <Route index element={<Home />} />
-          </Route>
-        </Routes>
-      </BrowserRouter>
-    </div>
+    <Routes>
+      <Route element={<AppShell />}>
+        <Route path="/" element={<Navigate to={home} replace />} />
+        <Route path="/hub" element={<Hub />} />
+        <Route path="/vedic" element={<VedicLab />} />
+        <Route path="/ladder" element={<Ladder />} />
+        <Route path="/rdw" element={<RdwMat />} />
+        <Route path="/seminar" element={<Seminar />} />
+        <Route path="/print" element={<PrintView />} />
+        <Route path="/teacher" element={<TeacherOnly><TeacherBoard /></TeacherOnly>} />
+        <Route path="/teacher/import" element={<TeacherOnly><TeacherImport /></TeacherOnly>} />
+        <Route path="*" element={<Navigate to={home} replace />} />
+      </Route>
+    </Routes>
   );
 }
 
-export default App;
+const Root = () => (
+  <>
+    <Show when="signed-out">
+      <Routes>
+        <Route path="/" element={<Landing />} />
+        <Route path="*" element={<Navigate to="/sign-in" replace />} />
+      </Routes>
+    </Show>
+    <Show when="signed-in">
+      <MeProvider><Gate /></MeProvider>
+    </Show>
+  </>
+);
+
+export default function App() {
+  return (
+    <BrowserRouter>
+      <ClerkAuthProvider>
+        <Routes>
+          <Route path="/sign-in/*" element={<AuthPage><SignIn routing="path" path="/sign-in" signUpUrl="/sign-up" withSignUp /></AuthPage>} />
+          <Route path="/sign-up/*" element={<AuthPage><SignUp routing="path" path="/sign-up" signInUrl="/sign-in" /></AuthPage>} />
+          <Route path="/*" element={<Root />} />
+        </Routes>
+        <Toaster position="top-center" richColors />
+      </ClerkAuthProvider>
+    </BrowserRouter>
+  );
+}
