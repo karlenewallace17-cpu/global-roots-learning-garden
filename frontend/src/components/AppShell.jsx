@@ -1,10 +1,11 @@
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import { UserButton } from "@clerk/react";
-import { BookOpen, Calculator, LayoutGrid, Layers, PenTool, Users, Upload, Sprout } from "lucide-react";
+import { BookOpen, Calculator, LayoutGrid, Layers, PenTool, Users, Upload, Sprout, Library } from "lucide-react";
 import { useMe } from "@/context/MeContext";
 
 const STUDENT_NAV = [
   { to: "/hub", label: "Weekly Hub", icon: LayoutGrid },
+  { to: "/library", label: "Lesson Library", icon: Library },
   { to: "/vedic", label: "Vedic Lab", icon: Calculator },
   { to: "/ladder", label: "Mastery Ladder", icon: Layers },
   { to: "/rdw", label: "RDW Mat", icon: PenTool },

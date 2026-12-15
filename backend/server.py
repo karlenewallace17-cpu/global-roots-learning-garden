@@ -11,7 +11,7 @@ from typing import Literal, Optional
 
 import requests
 from dotenv import load_dotenv
-from fastapi import FastAPI, APIRouter, Depends, HTTPException, Query
+from fastapi import FastAPI, APIRouter, Depends, File, Form, HTTPException, Query, Response, UploadFile
 from motor.motor_asyncio import AsyncIOMotorClient
 from pydantic import BaseModel, ConfigDict, Field, conint, model_validator
 from pymongo import ASCENDING, DESCENDING, IndexModel
@@ -25,10 +25,12 @@ try:
     from backend.clerk_auth import clerk_router, require_user
     from backend.ladder import DOMAINS, FOCUS_SKILLS, make_check
     from backend.seed_data import build_seed
+    from backend.storage import APP_NAME, get_object, put_object
 except ModuleNotFoundError:
     from clerk_auth import clerk_router, require_user
     from ladder import DOMAINS, FOCUS_SKILLS, make_check
     from seed_data import build_seed
+    from storage import APP_NAME, get_object, put_object
 
 client = AsyncIOMotorClient(os.environ['MONGO_URL'])
 db = client[os.environ['DB_NAME']]
@@ -45,6 +47,8 @@ INDEXES: dict[str, list[IndexModel]] = {
     "ladder_progress": [IndexModel([("user_id", ASCENDING), ("domain", ASCENDING)], name="ud", unique=True)],
     "ladder_checks": [IndexModel([("id", ASCENDING)], name="id", unique=True)],
     "notes": [IndexModel([("student_id", ASCENDING), ("created_at", DESCENDING)], name="student_created")],
+    "resources": [IndexModel([("id", ASCENDING)], name="id", unique=True),
+                  IndexModel([("grade", ASCENDING), ("week", ASCENDING), ("subject", ASCENDING)], name="gws")],
 }
 
 
@@ -305,7 +309,7 @@ class WeekIn(BaseModel):
         if self.subject == "ela":
             if not self.passage:
                 raise ValueError("ela weeks need a 'passage'")
-            if self.book_ticket is not None and not 3 <= len(self.book_ticket) <= 5:
+            if not self.book_ticket or not 3 <= len(self.book_ticket) <= 5:
                 raise ValueError("book_ticket needs 3–5 questions")
         return self
 
@@ -315,9 +319,12 @@ class ImportIn(BaseModel):
     dry_run: bool = False
 
 
+VEDIC_HIDDEN = {"answer", "method_steps", "proof_example"}
+
+
 def _strip_answers(doc: dict) -> dict:
     if doc.get("vedic"):
-        doc["vedic"] = {k: v for k, v in doc["vedic"].items() if k != "answer"}
+        doc["vedic"] = {k: v for k, v in doc["vedic"].items() if k not in VEDIC_HIDDEN}
     if doc.get("rdw"):
         doc["rdw"] = {k: v for k, v in doc["rdw"].items() if k != "answer"}
     if doc.get("book_ticket"):
@@ -428,8 +435,12 @@ async def submit_vedic(body: VedicWorkIn, member: dict = Depends(current_member)
     doc = await _week_doc(body.grade, body.week, "math")
     if not doc.get("vedic"):
         raise HTTPException(status_code=404, detail="No Vedic card this week")
-    correct = body.mental_answer == doc["vedic"]["answer"]
-    return await _save_work(member, "vedic", body, {"mental_answer": body.mental_answer, "proof": body.proof, "correct": correct})
+    v = doc["vedic"]
+    correct = body.mental_answer == v["answer"]
+    saved = await _save_work(member, "vedic", body, {"mental_answer": body.mental_answer, "proof": body.proof, "correct": correct})
+    if correct:
+        saved["reveal"] = {"method_steps": v.get("method_steps", []), "proof_example": v.get("proof_example", "")}
+    return saved
 
 
 @api.post("/work/rdw")
@@ -451,6 +462,8 @@ async def submit_seminar(body: SeminarWorkIn, member: dict = Depends(current_mem
 async def submit_ticket(body: TicketWorkIn, member: dict = Depends(current_member)):
     doc = await _week_doc(body.grade, body.week, "ela")
     ticket = doc.get("book_ticket") or []
+    if not ticket:
+        raise HTTPException(status_code=404, detail="No Book Ticket this week")
     if len(body.answers) != len(ticket):
         raise HTTPException(status_code=422, detail="Answer every question")
     results = [a == q["answer_index"] for a, q in zip(body.answers, ticket)]
@@ -501,10 +514,11 @@ async def submit_check(check_id: str, body: LadderSubmitIn, member: dict = Depen
     c = await db.ladder_checks.find_one({"id": check_id, "user_id": member["user_id"]}, {"_id": 0})
     if not c:
         raise HTTPException(status_code=404, detail="Check not found")
-    if c["done"]:
-        raise HTTPException(status_code=400, detail="This check was already submitted")
     if len(body.answers) != len(c["answers"]):
         raise HTTPException(status_code=422, detail="Answer every question")
+    claimed = await db.ladder_checks.update_one({"id": check_id, "user_id": member["user_id"], "done": False}, {"$set": {"done": True}})
+    if claimed.modified_count == 0:
+        raise HTTPException(status_code=400, detail="This check was already submitted")
     results = [a == b for a, b in zip(body.answers, c["answers"])]
     score = round(100 * sum(results) / len(results))
     p = await _progress(member["user_id"], c["domain"])
@@ -517,9 +531,111 @@ async def submit_check(check_id: str, body: LadderSubmitIn, member: dict = Depen
         {"user_id": member["user_id"], "domain": c["domain"]},
         {"$set": {"level": level, "streak": streak, "needs_checkin": score < 60, "last_score": score},
          "$push": {"attempts": {"$each": [attempt], "$slice": -50}}}, upsert=True)
-    await db.ladder_checks.update_one({"id": check_id}, {"$set": {"done": True, "score": score}})
+    await db.ladder_checks.update_one({"id": check_id}, {"$set": {"score": score}})
     return {"score": score, "results": results, "correct_answers": c["answers"], "level": level, "streak": streak,
             "unlocked": unlocked, "needs_checkin": score < 60}
+
+
+# ---------- lesson library (uploaded lesson files) ----------
+MIME_TYPES = {
+    "pdf": "application/pdf",
+    "pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "ppt": "application/vnd.ms-powerpoint",
+    "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "doc": "application/msword",
+    "png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg",
+    "mp3": "audio/mpeg", "mp4": "video/mp4",
+}
+MAX_FILE_BYTES = 30 * 1024 * 1024
+ResourceKind = Literal["slides", "worksheet", "answer_key", "other"]
+Audience = Literal["all", "teachers"]
+
+
+class ResourcePatch(BaseModel):
+    grade: Optional[conint(ge=1, le=6)] = None
+    week: Optional[conint(ge=1, le=36)] = None
+    subject: Optional[Subject] = None
+    title: Optional[str] = Field(default=None, min_length=1, max_length=160)
+    kind: Optional[ResourceKind] = None
+    audience: Optional[Audience] = None
+
+
+def _visible(member: dict) -> dict:
+    base = {"is_deleted": False}
+    return base if member.get("role") == "teacher" else {**base, "audience": "all"}
+
+
+async def store_resource(data: bytes, filename: str, meta: dict, uploader: dict) -> dict:
+    ext = filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
+    if ext not in MIME_TYPES:
+        raise HTTPException(status_code=415, detail=f"File type .{ext or '?'} is not supported")
+    if len(data) > MAX_FILE_BYTES:
+        raise HTTPException(status_code=413, detail="File is larger than 30 MB")
+    path = f"{APP_NAME}/lessons/{uuid.uuid4()}.{ext}"
+    try:
+        result = await run_in_threadpool(put_object, path, data, MIME_TYPES[ext])
+    except requests.HTTPError as e:
+        code = e.response.status_code if e.response is not None else 502
+        raise HTTPException(status_code=502, detail=f"File storage rejected the upload ({code}). Please try again later.")
+    doc = {"id": str(uuid.uuid4()), **meta, "term": term_of(meta["week"]), "storage_path": result["path"],
+           "original_filename": filename, "ext": ext, "content_type": MIME_TYPES[ext], "size": len(data),
+           "uploaded_by": uploader["user_id"], "uploaded_by_name": uploader.get("name", ""), "is_deleted": False,
+           "created_at": now_iso()}
+    await db.resources.insert_one(doc.copy())
+    return doc
+
+
+@api.post("/resources")
+async def upload_resource(file: UploadFile = File(...), grade: int = Form(..., ge=1, le=6), week: int = Form(..., ge=1, le=36),
+                          subject: Subject = Form(...), title: str = Form(""), kind: ResourceKind = Form("other"),
+                          audience: Audience = Form("all"), t: dict = Depends(teacher_only)):
+    data = await file.read()
+    name = file.filename or "lesson"
+    meta = {"grade": grade, "week": week, "subject": subject, "kind": kind, "audience": audience,
+            "title": (title.strip() or name.rsplit(".", 1)[0])[:160]}
+    return await store_resource(data, name, meta, t)
+
+
+@api.get("/resources")
+async def list_resources(grade: Optional[int] = Query(None, ge=1, le=6), week: Optional[int] = Query(None, ge=1, le=36),
+                         term: Optional[int] = Query(None, ge=1, le=3), subject: Optional[Subject] = None,
+                         member: dict = Depends(current_member)):
+    f = {k: v for k, v in {"grade": grade, "week": week, "term": term, "subject": subject}.items() if v is not None}
+    proj = {"_id": 0, "storage_path": 0}
+    return await db.resources.find({**f, **_visible(member)}, proj).sort([("grade", 1), ("week", 1), ("created_at", 1)]).to_list(1000)
+
+
+@api.get("/resources/{rid}/file")
+async def download_resource(rid: str, member: dict = Depends(current_member)):
+    r = await db.resources.find_one({"id": rid, **_visible(member)}, {"_id": 0})
+    if not r:
+        raise HTTPException(status_code=404, detail="File not found")
+    try:
+        data, _ = await run_in_threadpool(get_object, r["storage_path"])
+    except requests.HTTPError:
+        raise HTTPException(status_code=502, detail="Could not fetch the file from storage. Please try again.")
+    safe = r["original_filename"].replace('"', "")
+    return Response(content=data, media_type=r["content_type"], headers={"Content-Disposition": f'inline; filename="{safe}"'})
+
+
+@api.patch("/resources/{rid}")
+async def update_resource(rid: str, body: ResourcePatch, t: dict = Depends(teacher_only)):
+    upd = {k: v for k, v in body.model_dump().items() if v is not None}
+    if "week" in upd:
+        upd["term"] = term_of(upd["week"])
+    res = await db.resources.find_one_and_update({"id": rid, "is_deleted": False}, {"$set": upd},
+                                                 projection={"_id": 0, "storage_path": 0}, return_document=True)
+    if not res:
+        raise HTTPException(status_code=404, detail="File not found")
+    return res
+
+
+@api.delete("/resources/{rid}")
+async def delete_resource(rid: str, t: dict = Depends(teacher_only)):
+    res = await db.resources.update_one({"id": rid, "is_deleted": False}, {"$set": {"is_deleted": True}})
+    if res.modified_count == 0:
+        raise HTTPException(status_code=404, detail="File not found")
+    return {"ok": True}
 
 
 @api.get("/focus-skills")

@@ -6,6 +6,7 @@ import { useWeekDoc } from "@/hooks/useWeekDoc";
 import { GradeWeekBar, useWeekParams } from "@/components/WeekBar";
 import { Card, PageTitle, PrintLink, Btn, Empty, Loading, Area } from "@/components/ui-kit";
 import BookTicket from "@/components/BookTicket";
+import LessonFiles from "@/components/LessonFiles";
 
 const QUESTIONS = [
   ["wonder", "Wonder", "#007F4E"],
@@ -102,7 +103,8 @@ export default function Seminar() {
         <PrintLink kind="ticket" grade={grade} week={week} />
       </PageTitle>
       <GradeWeekBar grade={grade} week={week} onChange={set} />
-      {doc === undefined ? <Loading /> : !doc ? <Empty>No ELA extension for this week yet.</Empty> : (
+      <LessonFiles grade={grade} week={week} subject="ela" />
+      {doc === undefined ? <Loading /> : !doc ? <Empty>No ELA extension card for this week yet{" "}— check the lesson files above.</Empty> : (
         <Content key={`${grade}-${week}`} doc={doc} grade={grade} week={week} work={work} setWork={setWork} />
       )}
     </div>

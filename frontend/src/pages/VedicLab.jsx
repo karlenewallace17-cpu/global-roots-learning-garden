@@ -8,6 +8,7 @@ import { GradeWeekBar, useWeekParams } from "@/components/WeekBar";
 import { Card, PageTitle, PrintLink, Btn, Empty, Loading, StatusBadge, Area } from "@/components/ui-kit";
 import AreaModel from "@/components/AreaModel";
 import BeejankChecker from "@/components/BeejankChecker";
+import LessonFiles from "@/components/LessonFiles";
 
 const Step = ({ n, title, color, children }) => (
   <Card className="fade-up">
@@ -27,9 +28,13 @@ function VedicCard({ doc, grade, week, saved, onSaved }) {
   const [proof, setProof] = useState(saved?.proof || {});
   const [hint, setHint] = useState(false);
   const [result, setResult] = useState(saved?.correct);
+  const [reveal, setReveal] = useState(null);
+  const steps = v.method_steps || reveal?.method_steps;
+  const example = v.proof_example || reveal?.proof_example;
   const submit = async () => {
     const r = await api("post", "/work/vedic", { grade, week, mental_answer: Number(answer), proof });
     setResult(r.correct);
+    if (r.reveal) setReveal(r.reveal);
     onSaved(r);
     toast[r.correct ? "success" : "message"](r.correct ? "Correct — and you proved it!" : "Not yet — check your Beejank and try again. No rush.");
   };
@@ -41,10 +46,13 @@ function VedicCard({ doc, grade, week, saved, onSaved }) {
         <div className="font-display text-5xl font-bold tnum my-5" data-testid="vedic-expression">{v.expression} = ?</div>
         <input value={answer} onChange={(e) => setAnswer(e.target.value.replace(/[^0-9-]/g, ""))} inputMode="numeric" placeholder="Your mental answer"
           data-testid="vedic-answer-input" className="h-12 w-full rounded-lg border-2 border-[#E5E1D5] px-4 text-xl font-bold tnum focus:outline-none focus:border-[#007F4E]" />
-        <button onClick={() => setHint(!hint)} className="mt-3 text-sm font-semibold text-[#0072A3] flex items-center gap-1" data-testid="vedic-hint-toggle">
-          <Lightbulb size={15} /> {hint ? "Hide" : "Show"} the sutra steps
-        </button>
-        {hint && <ol className="mt-2 list-decimal list-inside text-sm space-y-1" data-testid="vedic-steps">{v.method_steps.map((s) => <li key={s}>{s}</li>)}</ol>}
+        {steps?.length > 0 && (
+          <button onClick={() => setHint(!hint)} className="mt-3 text-sm font-semibold text-[#0072A3] flex items-center gap-1" data-testid="vedic-hint-toggle">
+            <Lightbulb size={15} /> {hint ? "Hide" : "Show"} the sutra steps
+          </button>
+        )}
+        {hint && steps && <ol className="mt-2 list-decimal list-inside text-sm space-y-1" data-testid="vedic-steps">{steps.map((s) => <li key={s}>{s}</li>)}</ol>}
+        {!steps && <p className="mt-3 text-xs text-[#4B5563]">The sutra steps unlock once you've found the answer yourself.</p>}
         {me?.role === "teacher" && <p className="mt-3 text-xs text-[#7A5800]">Teacher key: {v.answer}</p>}
       </Step>
       <Step n="c" title="Beejank (digit-sum) self-check" color="#0072A3">
@@ -59,7 +67,7 @@ function VedicCard({ doc, grade, week, saved, onSaved }) {
             <Area value={proof.text || ""} onChange={(e) => setProof({ ...proof, text: e.target.value })} placeholder="Write or sketch your number bonds / compensation proof here…" data-testid="vedic-proof-text" />
           )}
           <Area className="mt-3" value={proof.explain || ""} onChange={(e) => setProof({ ...proof, explain: e.target.value })} placeholder="Explain in a sentence why the shortcut works." data-testid="vedic-proof-explain" />
-          {result && <p className="mt-3 text-sm bg-[#E6F5EE] rounded-lg p-3" data-testid="vedic-proof-example"><b>Why it works:</b> {v.proof_example}</p>}
+          {result && example && <p className="mt-3 text-sm bg-[#E6F5EE] rounded-lg p-3" data-testid="vedic-proof-example"><b>Why it works:</b> {example}</p>}
           <div className="flex items-center gap-3 mt-4">
             <Btn onClick={submit} disabled={answer === ""} data-testid="vedic-submit-btn">Check my answer</Btn>
             {result === true && <StatusBadge tone="ok" data-testid="vedic-result">Correct</StatusBadge>}
@@ -80,6 +88,7 @@ export default function VedicLab() {
         <PrintLink kind="vedic" grade={grade} week={week} />
       </PageTitle>
       <GradeWeekBar grade={grade} week={week} onChange={set} />
+      <LessonFiles grade={grade} week={week} subject="math" />
       {doc === undefined ? <Loading /> : !doc?.vedic ? <Empty>No Vedic card for this week yet.</Empty> : (
         <VedicCard key={`${grade}-${week}`} doc={doc} grade={grade} week={week} saved={work.vedic} onSaved={(r) => setWork({ ...work, vedic: r })} />
       )}

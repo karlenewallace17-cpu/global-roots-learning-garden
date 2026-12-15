@@ -6,6 +6,7 @@ import { useWeekDoc } from "@/hooks/useWeekDoc";
 import { GradeWeekBar, useWeekParams } from "@/components/WeekBar";
 import { Card, PageTitle, PrintLink, Btn, Empty, Loading, StatusBadge, Area, Field } from "@/components/ui-kit";
 import SketchPad from "@/components/SketchPad";
+import LessonFiles from "@/components/LessonFiles";
 
 const Step = ({ n, title, hint, color, children }) => (
   <Card className="fade-up">
@@ -75,6 +76,7 @@ export default function RdwMat() {
         <PrintLink kind="rdw" grade={grade} week={week} />
       </PageTitle>
       <GradeWeekBar grade={grade} week={week} onChange={set} />
+      <LessonFiles grade={grade} week={week} subject="math" />
       {doc === undefined ? <Loading /> : !doc?.rdw ? <Empty>No RDW problem for this week yet.</Empty> : (
         <Mat key={`${grade}-${week}`} doc={doc} grade={grade} week={week} saved={work.rdw} onSaved={(r) => setWork({ ...work, rdw: r })} />
       )}

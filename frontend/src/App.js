@@ -15,6 +15,7 @@ import Seminar from "@/pages/Seminar";
 import TeacherBoard from "@/pages/TeacherBoard";
 import TeacherImport from "@/pages/TeacherImport";
 import PrintView from "@/pages/PrintView";
+import Library from "@/pages/Library";
 import { Loading } from "@/components/ui-kit";
 
 const AuthPage = ({ children }) => (
@@ -40,6 +41,7 @@ function Gate() {
       <Route element={<AppShell />}>
         <Route path="/" element={<Navigate to={home} replace />} />
         <Route path="/hub" element={<Hub />} />
+        <Route path="/library" element={<Library />} />
         <Route path="/vedic" element={<VedicLab />} />
         <Route path="/ladder" element={<Ladder />} />
         <Route path="/rdw" element={<RdwMat />} />
