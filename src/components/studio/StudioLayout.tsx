@@ -19,6 +19,7 @@ export const STUDIO_NAV: NavItem[] = [
   { to: "/calendar", label: "Calendar" },
   { to: "/content", label: "Lesson plans", group: "plans" },
   { to: "/content", label: "STEM & AI", group: "activities" },
+  { to: "/content", label: "Storybooks & songs", group: "stories" },
   { to: "/content", label: "Resources", group: "library" },
   { to: "/competencies", label: "Competencies" },
   { to: "/rubric", label: "BrightSteps" },

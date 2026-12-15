@@ -18,10 +18,11 @@ export function languageLabel(lang: Lang): string {
   return lang === "es" ? "Español" : "English";
 }
 
-export type KindGroup = "plans" | "activities" | "library" | "other";
+export type KindGroup = "plans" | "activities" | "stories" | "library" | "other";
 export const KIND_GROUPS: { value: KindGroup; label: string }[] = [
   { value: "plans", label: "Lesson plans" },
   { value: "activities", label: "STEM, robotics & AI" },
+  { value: "stories", label: "Storybooks & songs" },
   { value: "library", label: "Resource library" },
   { value: "other", label: "Other content" },
 ];
@@ -98,6 +99,29 @@ export const KINDS: KindDef[] = [
   { value: "stem_activity", label: "STEM activity", group: "activities", fields: ACTIVITY_FIELDS },
   { value: "robotics_activity", label: "Robotics activity", group: "activities", fields: ACTIVITY_FIELDS },
   { value: "ai_activity", label: "AI literacy activity", group: "activities", fields: ACTIVITY_FIELDS },
+  {
+    value: "storybook",
+    label: "Storybook",
+    group: "stories",
+    fields: [
+      { key: "story_en", label: "Story (English)", multiline: true, required: true },
+      { key: "story_es", label: "Story (Español)", multiline: true },
+      { key: "illustrations", label: "Illustration notes", multiline: true },
+      { key: "characters", label: "Characters", multiline: true },
+      { key: "source", label: "Source and status", multiline: true },
+    ],
+  },
+  {
+    value: "song",
+    label: "Song",
+    group: "stories",
+    fields: [
+      { key: "lyrics", label: "Lyrics with translation, pronunciation and gestures", multiline: true, required: true },
+      { key: "vocabulary", label: "Target vocabulary", multiline: true },
+      { key: "teacher_tip", label: "Teacher tip", multiline: true },
+      { key: "source", label: "Source and status", multiline: true },
+    ],
+  },
   {
     value: "resource",
     label: "Resource",
