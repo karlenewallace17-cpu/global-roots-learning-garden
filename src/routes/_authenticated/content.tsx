@@ -23,7 +23,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
-const GROUPS: KindGroup[] = ["plans", "activities", "library", "other"];
+const GROUPS: KindGroup[] = ["plans", "activities", "stories", "library", "other"];
 
 export const Route = createFileRoute("/_authenticated/content")({
   validateSearch: (search: Record<string, unknown>): { group: KindGroup } => {
