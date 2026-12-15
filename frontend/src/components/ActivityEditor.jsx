@@ -1,12 +1,30 @@
 import { useState } from "react";
-import { Plus, Trash2, Sparkles } from "lucide-react";
+import { Plus, Trash2, Sparkles, ImageOff } from "lucide-react";
 import { toast } from "sonner";
 import { useApi } from "@/lib/api";
 import { Card, Btn, Field, Area, StatusBadge } from "@/components/ui-kit";
+import AuthImg from "@/components/AuthImg";
 
-const blank = () => ({ type: "choice", question: "", options: ["", "", ""], answer_index: 0, kind: "literal", hint: "", sample_answer: "" });
+const blank = () => ({ type: "choice", question: "", options: ["", "", ""], answer_index: 0, kind: "literal", hint: "", sample_answer: "", image: null });
 
-function QEditor({ q, i, update, remove }) {
+function PicturePicker({ rid, images, value, onPick, i }) {
+  if (!images?.length) return null;
+  return (
+    <div className="pl-8 flex flex-wrap items-center gap-2" data-testid={`edit-q${i}-pictures`}>
+      <span className="text-xs font-semibold text-[#4B5563]">Picture:</span>
+      <button onClick={() => onPick(null)} className={`h-14 w-14 grid place-items-center rounded-lg border-2 ${!value ? "border-[#007F4E] bg-[#E6F5EE]" : "border-[#E5E1D5]"}`} data-testid={`edit-q${i}-pic-none`}>
+        <ImageOff size={16} />
+      </button>
+      {images.map((k) => (
+        <button key={k} onClick={() => onPick(k)} className={`h-14 w-14 rounded-lg border-2 overflow-hidden ${value === k ? "border-[#007F4E]" : "border-[#E5E1D5] opacity-70 hover:opacity-100"}`} data-testid={`edit-q${i}-pic-${k}`}>
+          <AuthImg rid={rid} asset={k} className="h-full w-full object-cover" />
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function QEditor({ q, i, update, remove, rid, images }) {
   const set = (patch) => update({ ...q, ...patch });
   return (
     <div className="border border-[#E5E1D5] rounded-lg p-3 space-y-2" data-testid={`edit-q${i}`}>
@@ -35,6 +53,7 @@ function QEditor({ q, i, update, remove }) {
           <Field value={q.sample_answer || ""} onChange={(e) => set({ sample_answer: e.target.value })} placeholder="Example answer (shown after checking)" />
         </div>
       )}
+      <PicturePicker rid={rid} images={images} value={q.image} onPick={(k) => set({ image: k })} i={i} />
     </div>
   );
 }
@@ -55,8 +74,8 @@ export default function ActivityEditor({ resource, quiz, onSaved }) {
     }
   };
   const save = async (published) => {
-    await api("put", `/resources/${resource.id}/quiz`, { ...draft, published });
-    setDraft({ ...draft, published });
+    const saved = await api("put", `/resources/${resource.id}/quiz`, { ...draft, published });
+    setDraft(saved);
     toast.success(published ? "Published — students can do it now." : "Saved as draft.");
     onSaved();
   };
@@ -67,7 +86,7 @@ export default function ActivityEditor({ resource, quiz, onSaved }) {
       <Card className="text-center space-y-3 py-10" data-testid="activity-empty">
         <Sparkles className="mx-auto text-[#007F4E]" />
         <p className="font-semibold">Turn this file into an on-screen activity</p>
-        <p className="text-sm text-[#4B5563]">AI reads the {resource.ext.toUpperCase()} and drafts the questions with your answer key. You review before students see it.</p>
+        <p className="text-sm text-[#4B5563]">AI reads the {resource.ext.toUpperCase()}, including its pictures, and drafts the questions with your answer key. You review before students see it.</p>
         <div className="flex justify-center gap-2">
           {canAI && <Btn onClick={generate} disabled={busy} data-testid="activity-generate-btn">{busy ? "Reading the file… (up to a minute)" : "Make it interactive"}</Btn>}
           <Btn variant="ghost" onClick={() => setDraft({ title: resource.title, instructions: "", questions: [blank()], published: false })} data-testid="activity-blank-btn">Start from scratch</Btn>
@@ -85,7 +104,7 @@ export default function ActivityEditor({ resource, quiz, onSaved }) {
       <Field className="w-full" value={draft.title} onChange={(e) => setDraft({ ...draft, title: e.target.value })} data-testid="activity-title" />
       <Area className="min-h-[56px]" value={draft.instructions} onChange={(e) => setDraft({ ...draft, instructions: e.target.value })} placeholder="Instructions for students" data-testid="activity-instructions" />
       {draft.questions.map((q, i) => (
-        <QEditor key={i} q={q} i={i} update={(nq) => setDraft({ ...draft, questions: draft.questions.map((x, j) => (j === i ? nq : x)) })}
+        <QEditor key={i} q={q} i={i} rid={resource.id} images={draft.images} update={(nq) => setDraft({ ...draft, questions: draft.questions.map((x, j) => (j === i ? nq : x)) })}
           remove={() => setDraft({ ...draft, questions: draft.questions.filter((_, j) => j !== i) })} />
       ))}
       <button className="text-sm font-semibold text-[#0072A3] flex items-center gap-1" onClick={() => setDraft({ ...draft, questions: [...draft.questions, blank()] })} data-testid="activity-add-question"><Plus size={15} /> Add question</button>

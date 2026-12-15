@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { useParams, Link } from "react-router-dom";
-import { ArrowLeft, Download, Presentation, ListChecks } from "lucide-react";
+import { ArrowLeft, Download, Presentation, ListChecks, Users } from "lucide-react";
 import { toast } from "sonner";
 import { useApi, SUBJECTS } from "@/lib/api";
 import { useMe } from "@/context/MeContext";
@@ -9,6 +9,7 @@ import { KIND_LABELS, useOpenFile } from "@/components/LessonFiles";
 import SlideDeck from "@/components/SlideDeck";
 import ActivityPlayer from "@/components/ActivityPlayer";
 import ActivityEditor from "@/components/ActivityEditor";
+import Submissions from "@/components/Submissions";
 
 const Tab = ({ active, icon: Icon, children, ...rest }) => (
   <button className={`flex items-center gap-1.5 px-4 h-10 rounded-lg text-sm font-bold border-2 transition-colors ${active ? "bg-[#007F4E] text-white border-[#007F4E]" : "bg-white border-[#E5E1D5] hover:bg-[#E6F5EE]"}`} {...rest}>
@@ -29,7 +30,7 @@ function ActivityTab({ r, teacher, reload }) {
   return (
     <div className="space-y-4">
       <ActivityEditor key={quiz ? "q" : "none"} resource={r} quiz={quiz} onSaved={reload} />
-      {quiz?.published && <><h3 className="font-bold text-sm text-[#4B5563]">Student view (try it)</h3><ActivityPlayer rid={r.id} quiz={{ ...quiz, questions: quiz.questions }} /></>}
+      {quiz?.published && <><h3 className="font-bold text-sm text-[#4B5563]">Student view (try it)</h3><ActivityPlayer key={quiz.updated_at} rid={r.id} quiz={quiz} restore={false} /></>}
     </div>
   );
 }
@@ -83,10 +84,12 @@ export default function LessonPage() {
       <div className="flex flex-wrap gap-2">
         {r.slide_count > 0 && <Tab active={tab === "slides"} icon={Presentation} onClick={() => setTab("slides")} data-testid="lesson-tab-slides">Slides ({r.slide_count})</Tab>}
         {showActivity && <Tab active={tab === "activity"} icon={ListChecks} onClick={() => setTab("activity")} data-testid="lesson-tab-activity">Activity{teacher && r.quiz_status ? ` · ${r.quiz_status}` : ""}</Tab>}
+        {teacher && r.quiz_status && <Tab active={tab === "answers"} icon={Users} onClick={() => setTab("answers")} data-testid="lesson-tab-answers">Student answers</Tab>}
         {teacher && r.ext === "pptx" && !r.slide_count && <Btn onClick={buildSlides} disabled={building} data-testid="lesson-build-slides-btn">{building ? "Building preview…" : "Build slide preview"}</Btn>}
       </div>
       {tab === "slides" && r.slide_count > 0 && <SlideDeck rid={r.id} showNotes={teacher} />}
       {tab === "activity" && showActivity && <ActivityTab r={r} teacher={teacher} reload={load} />}
+      {tab === "answers" && teacher && <Submissions rid={r.id} />}
       {!showActivity && !r.slide_count && (
         <Card className="text-sm text-[#4B5563]">Open the original file above to use this lesson.</Card>
       )}

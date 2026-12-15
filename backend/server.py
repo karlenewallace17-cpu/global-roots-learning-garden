@@ -2,6 +2,7 @@ import asyncio
 import os
 import logging
 import random
+import re
 import string
 import uuid
 from contextlib import suppress
@@ -476,7 +477,8 @@ async def submit_ticket(body: TicketWorkIn, member: dict = Depends(current_membe
 
 @api.get("/work/mine")
 async def my_work(grade: int = Query(..., ge=1, le=6), week: int = Query(..., ge=1, le=36), member: dict = Depends(current_member)):
-    rows = await db.work.find({"user_id": member["user_id"], "grade": grade, "week": week}, {"_id": 0}).to_list(10)
+    rows = await db.work.find({"user_id": member["user_id"], "grade": grade, "week": week, "kind": {"$in": ["vedic", "rdw", "seminar", "book_ticket"]}},
+                              {"_id": 0, "questions": 0}).to_list(10)
     return {r["kind"]: r for r in rows}
 
 
@@ -681,9 +683,15 @@ async def get_slides(rid: str, member: dict = Depends(current_member)):
 
 @api.get("/resources/{rid}/asset/{key}")
 async def get_slide_asset(rid: str, key: str, member: dict = Depends(current_member)):
-    r = await db.resources.find_one({"id": rid, "is_deleted": False}, {"_id": 0, "slide_assets": 1, "audience": 1})
-    path = ((r or {}).get("slide_assets") or {}).get(key)
-    if not path or (member.get("role") != "teacher" and r["audience"] != "all"):
+    r = await db.resources.find_one({"id": rid, "is_deleted": False}, {"_id": 0, "slide_assets": 1, "quiz_assets": 1, "audience": 1, "quiz.published": 1})
+    r = r or {}
+    teacher = member.get("role") == "teacher"
+    path = None
+    if key in (r.get("slide_assets") or {}) and (teacher or r["audience"] == "all"):
+        path = r["slide_assets"][key]
+    elif key in (r.get("quiz_assets") or {}) and (teacher or (r.get("quiz") or {}).get("published")):
+        path = r["quiz_assets"][key]
+    if not path:
         raise HTTPException(status_code=404, detail="Image not found")
     try:
         data, _ = await run_in_threadpool(get_object, path)
@@ -700,6 +708,7 @@ class QuizQ(BaseModel):
     kind: Literal["literal", "inferential"] = "literal"
     hint: str = ""
     sample_answer: str = ""
+    image: Optional[str] = Field(default=None, max_length=40)
 
     @model_validator(mode="after")
     def _choice(self):
@@ -732,15 +741,22 @@ async def generate_quiz(rid: str, t: dict = Depends(teacher_only)):
     if not r:
         raise HTTPException(status_code=404, detail="File not found")
     try:
-        text = await run_in_threadpool(lesson_tools.extract_text, await _read_file(r), r["ext"])
+        text, pictures = await run_in_threadpool(lesson_tools.extract_lesson, await _read_file(r), r["ext"])
     except ValueError as e:
         raise HTTPException(status_code=415, detail=str(e))
-    if len(text.strip()) < 30:
+    if len(re.sub(r"\[PICTURE IMG\d+\]|--- (Page|Slide) \d+ ---", "", text).strip()) < 30:
         raise HTTPException(status_code=422, detail="Couldn't find readable text in this file (scanned pages can't be read yet)")
+    assets = dict(r.get("quiz_assets") or {})
+    for p in pictures:
+        if p["key"] not in assets:
+            res = await run_in_threadpool(put_object, f"{APP_NAME}/lessons/assets/{rid}/q_{p['key']}.webp", p["webp"], "image/webp")
+            assets[p["key"]] = res["path"]
+    label_to_key = {p["label"]: p["key"] for p in pictures}
     try:
-        raw = await lesson_tools.generate_quiz(text, r["grade"], "Math" if r["subject"] == "math" else "English Language Arts")
+        raw = await lesson_tools.generate_quiz(text, r["grade"], "Math" if r["subject"] == "math" else "English Language Arts", pictures)
         valid = []
         for q in raw.get("questions", []):
+            q["image"] = label_to_key.get(q.get("image") or "")
             try:
                 valid.append(QuizQ.model_validate(q))
             except Exception:
@@ -749,29 +765,55 @@ async def generate_quiz(rid: str, t: dict = Depends(teacher_only)):
     except Exception as exc:
         logger.error("quiz generation failed for %s: %s", rid, exc)
         raise HTTPException(status_code=502, detail="The AI couldn't build an activity from this file. Please try again.")
-    await db.resources.update_one({"id": rid}, {"$set": {"quiz": {**quiz.model_dump(), "updated_at": now_iso()}}})
-    return quiz.model_dump()
+    await db.resources.update_one({"id": rid}, {"$set": {"quiz": {**quiz.model_dump(), "updated_at": now_iso()}, "quiz_assets": assets}})
+    return {**quiz.model_dump(), "images": list(assets)}
 
 
 @api.put("/resources/{rid}/quiz")
 async def save_quiz(rid: str, body: QuizIn, t: dict = Depends(teacher_only)):
-    res = await db.resources.update_one({"id": rid, "is_deleted": False}, {"$set": {"quiz": {**body.model_dump(), "updated_at": now_iso()}}})
-    if res.matched_count == 0:
+    r = await db.resources.find_one({"id": rid, "is_deleted": False}, {"_id": 0, "quiz_assets": 1})
+    if not r:
         raise HTTPException(status_code=404, detail="File not found")
-    return body.model_dump()
+    assets = r.get("quiz_assets") or {}
+    for q in body.questions:
+        if q.image and q.image not in assets:
+            q.image = None
+    await db.resources.update_one({"id": rid}, {"$set": {"quiz": {**body.model_dump(), "updated_at": now_iso()}}})
+    return {**body.model_dump(), "images": list(assets)}
 
 
 @api.get("/resources/{rid}/quiz")
 async def get_quiz(rid: str, member: dict = Depends(current_member)):
     teacher = member.get("role") == "teacher"
     f = {"id": rid, "is_deleted": False, "quiz": {"$exists": True}, **({} if teacher else {"quiz.published": True})}
-    r = await db.resources.find_one(f, {"_id": 0, "quiz": 1})
+    r = await db.resources.find_one(f, {"_id": 0, "quiz": 1, "quiz_assets": 1})
     if not r:
         raise HTTPException(status_code=404, detail="No activity for this file yet")
     quiz = r["quiz"]
     if not teacher:
-        quiz = {**quiz, "questions": [{k: v for k, v in q.items() if k not in ("answer_index", "sample_answer")} for q in quiz["questions"]]}
-    return quiz
+        return {**quiz, "questions": [{k: v for k, v in q.items() if k not in ("answer_index", "sample_answer")} for q in quiz["questions"]]}
+    return {**quiz, "images": list(r.get("quiz_assets") or {})}
+
+
+@api.get("/resources/{rid}/quiz/mine")
+async def my_quiz_work(rid: str, member: dict = Depends(current_member)):
+    w = await db.work.find_one({"user_id": member["user_id"], "kind": f"quiz_{rid}"}, {"_id": 0, "questions": 0}, sort=[("updated_at", -1)])
+    return w or {}
+
+
+@api.get("/resources/{rid}/submissions")
+async def quiz_submissions(rid: str, t: dict = Depends(teacher_only)):
+    r = await db.resources.find_one({"id": rid, "is_deleted": False}, {"_id": 0, "quiz": 1})
+    if not r or not r.get("quiz"):
+        raise HTTPException(status_code=404, detail="No activity for this file yet")
+    classes = await db.classes.find({"teacher_id": t["user_id"]}, {"_id": 0, "id": 1, "name": 1}).to_list(100)
+    names = {c["id"]: c["name"] for c in classes}
+    students = await db.users.find({"class_id": {"$in": list(names)}, "role": "student"},
+                                   {"_id": 0, "user_id": 1, "name": 1, "grade": 1, "class_id": 1}).sort("name", 1).to_list(1000)
+    works = await db.work.find({"kind": f"quiz_{rid}", "user_id": {"$in": [s["user_id"] for s in students]}}, {"_id": 0}).to_list(1000)
+    by_user = {w["user_id"]: w for w in works}
+    rows = [{**s, "class_name": names.get(s["class_id"], ""), "work": by_user.get(s["user_id"])} for s in students]
+    return {"quiz": r["quiz"], "classes": classes, "students": rows}
 
 
 @api.post("/resources/{rid}/quiz/submit")
@@ -786,8 +828,11 @@ async def submit_quiz(rid: str, body: QuizSubmitIn, member: dict = Depends(curre
     graded = [x for x in results if x is not None]
     score = round(100 * sum(graded) / len(graded)) if graded else None
     key = WorkKey(grade=r["grade"], week=r["week"])
+    snapshot = [{"type": q["type"], "question": q["question"], "options": q.get("options", []), "answer_index": q.get("answer_index")} for q in qs]
     saved = await _save_work(member, f"quiz_{rid}", key, {"answers": body.answers, "results": results, "score": score,
-                                                          "met_target": score is None or score >= 85, "resource_title": r["title"]})
+                                                          "met_target": score is None or score >= 85, "resource_title": r["title"],
+                                                          "questions": snapshot})
+    saved.pop("questions", None)
     saved["sample_answers"] = [q.get("sample_answer", "") for q in qs]
     return saved
 
