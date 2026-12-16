@@ -12,6 +12,7 @@ const ROLES: { value: AppRole; label: string; help: string }[] = [
   { value: "admin", label: "Administrator", help: "Full control, structure, team and integrations" },
   { value: "editor", label: "Editor", help: "Writes and imports content, sends it for review" },
   { value: "reviewer", label: "Reviewer", help: "Approves or requests changes; verifies sources" },
+  { value: "teacher", label: "Teacher", help: "View only: reads lessons, guides, storybooks and competencies" },
 ];
 
 export const Route = createFileRoute("/_authenticated/team")({
