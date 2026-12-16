@@ -12,6 +12,8 @@ interface NavItem {
   label: string;
   group?: KindGroup;
   adminOnly?: boolean;
+  /** Hidden from view-only teachers. */
+  staffOnly?: boolean;
 }
 
 export const STUDIO_NAV: NavItem[] = [
@@ -25,10 +27,10 @@ export const STUDIO_NAV: NavItem[] = [
   { to: "/competencies", label: "Competencies" },
   { to: "/rubric", label: "BrightSteps" },
   { to: "/thinking-tools", label: "Thinking Tools" },
-  { to: "/review", label: "Review" },
-  { to: "/transfer", label: "Import / export" },
-  { to: "/structure", label: "Structure" },
-  { to: "/integrations", label: "Integrations" },
+  { to: "/review", label: "Review", staffOnly: true },
+  { to: "/transfer", label: "Import / export", staffOnly: true },
+  { to: "/structure", label: "Structure", staffOnly: true },
+  { to: "/integrations", label: "Integrations", staffOnly: true },
   { to: "/team", label: "Team", adminOnly: true },
 ];
 
@@ -38,7 +40,8 @@ const ACTIVE = { className: "bg-primary/10 font-semibold text-primary" };
 /** Studio navigation. Hidden from accounts without a role; admin-only items hidden from others. */
 export function StudioNav({ roles }: { roles: AppRole[] }) {
   if (!roles.length) return null;
-  const items = STUDIO_NAV.filter((i) => !i.adminOnly || roles.includes("admin"));
+  const staff = roles.some((r) => r !== "teacher");
+  const items = STUDIO_NAV.filter((i) => (!i.adminOnly || roles.includes("admin")) && (!i.staffOnly || staff));
   return (
     <nav aria-label="Studio" className="border-b bg-card/60">
       <div className="mx-auto flex max-w-[1400px] gap-1 overflow-x-auto px-4 py-2 text-sm">
