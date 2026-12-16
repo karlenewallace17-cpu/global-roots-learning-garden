@@ -28,7 +28,7 @@ export const PROGRAMS: Program[] = [
   },
   {
     name: "Global Roots Literacy & Assessment Hub",
-    ages: "Grades 1, 3 and 4",
+    ages: "Grades 1, 3, 4 and 6",
     description:
       "Placement test, structured phonics lessons, fluency checks, Patwa–SJE bridge and MoESYI-style practice.",
     status: "coming_soon",
