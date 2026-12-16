@@ -39,7 +39,7 @@ const allInvestigations = [
 
 function seeded(roles: AppRole[], extra: (c: QueryClient) => void = () => undefined) {
   const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, retry: false } } });
-  client.setQueryData(myAccessQuery.queryKey, { userId: "u1", email: "me@example.org", roles, profile: null });
+  client.setQueryData(myAccessQuery.queryKey, { userId: "u1", email: "me@example.org", roles, profile: null, schools: [], licenceEnded: false });
   client.setQueryData(structureQuery.queryKey, { levels, investigations: allInvestigations, domains });
   client.setQueryData(competenciesQuery.queryKey, [
     competency({ id: "c-1", identifier: "EXP-001", week_number: 1 }),

@@ -20,6 +20,7 @@ import { Route as AuthenticatedIntegrationsRouteImport } from './routes/_authent
 import { Route as AuthenticatedProgramsRouteImport } from './routes/_authenticated/programs'
 import { Route as AuthenticatedReviewRouteImport } from './routes/_authenticated/review'
 import { Route as AuthenticatedRubricRouteImport } from './routes/_authenticated/rubric'
+import { Route as AuthenticatedSchoolsRouteImport } from './routes/_authenticated/schools'
 import { Route as AuthenticatedStructureRouteImport } from './routes/_authenticated/structure'
 import { Route as AuthenticatedTeamRouteImport } from './routes/_authenticated/team'
 import { Route as AuthenticatedThinkingToolsRouteImport } from './routes/_authenticated/thinking-tools'
@@ -81,6 +82,11 @@ const AuthenticatedRubricRoute = AuthenticatedRubricRouteImport.update({
   path: '/rubric',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedSchoolsRoute = AuthenticatedSchoolsRouteImport.update({
+  id: '/schools',
+  path: '/schools',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedStructureRoute = AuthenticatedStructureRouteImport.update({
   id: '/structure',
   path: '/structure',
@@ -114,6 +120,7 @@ export interface FileRoutesByFullPath {
   '/programs': typeof AuthenticatedProgramsRoute
   '/review': typeof AuthenticatedReviewRoute
   '/rubric': typeof AuthenticatedRubricRoute
+  '/schools': typeof AuthenticatedSchoolsRoute
   '/structure': typeof AuthenticatedStructureRoute
   '/team': typeof AuthenticatedTeamRoute
   '/thinking-tools': typeof AuthenticatedThinkingToolsRoute
@@ -130,6 +137,7 @@ export interface FileRoutesByTo {
   '/programs': typeof AuthenticatedProgramsRoute
   '/review': typeof AuthenticatedReviewRoute
   '/rubric': typeof AuthenticatedRubricRoute
+  '/schools': typeof AuthenticatedSchoolsRoute
   '/structure': typeof AuthenticatedStructureRoute
   '/team': typeof AuthenticatedTeamRoute
   '/thinking-tools': typeof AuthenticatedThinkingToolsRoute
@@ -148,6 +156,7 @@ export interface FileRoutesById {
   '/_authenticated/programs': typeof AuthenticatedProgramsRoute
   '/_authenticated/review': typeof AuthenticatedReviewRoute
   '/_authenticated/rubric': typeof AuthenticatedRubricRoute
+  '/_authenticated/schools': typeof AuthenticatedSchoolsRoute
   '/_authenticated/structure': typeof AuthenticatedStructureRoute
   '/_authenticated/team': typeof AuthenticatedTeamRoute
   '/_authenticated/thinking-tools': typeof AuthenticatedThinkingToolsRoute
@@ -166,6 +175,7 @@ export interface FileRouteTypes {
     | '/programs'
     | '/review'
     | '/rubric'
+    | '/schools'
     | '/structure'
     | '/team'
     | '/thinking-tools'
@@ -182,6 +192,7 @@ export interface FileRouteTypes {
     | '/programs'
     | '/review'
     | '/rubric'
+    | '/schools'
     | '/structure'
     | '/team'
     | '/thinking-tools'
@@ -199,6 +210,7 @@ export interface FileRouteTypes {
     | '/_authenticated/programs'
     | '/_authenticated/review'
     | '/_authenticated/rubric'
+    | '/_authenticated/schools'
     | '/_authenticated/structure'
     | '/_authenticated/team'
     | '/_authenticated/thinking-tools'
@@ -290,6 +302,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedRubricRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/schools': {
+      id: '/_authenticated/schools'
+      path: '/schools'
+      fullPath: '/schools'
+      preLoaderRoute: typeof AuthenticatedSchoolsRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/structure': {
       id: '/_authenticated/structure'
       path: '/structure'
@@ -330,6 +349,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedProgramsRoute: typeof AuthenticatedProgramsRoute
   AuthenticatedReviewRoute: typeof AuthenticatedReviewRoute
   AuthenticatedRubricRoute: typeof AuthenticatedRubricRoute
+  AuthenticatedSchoolsRoute: typeof AuthenticatedSchoolsRoute
   AuthenticatedStructureRoute: typeof AuthenticatedStructureRoute
   AuthenticatedTeamRoute: typeof AuthenticatedTeamRoute
   AuthenticatedThinkingToolsRoute: typeof AuthenticatedThinkingToolsRoute
@@ -345,6 +365,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedProgramsRoute: AuthenticatedProgramsRoute,
   AuthenticatedReviewRoute: AuthenticatedReviewRoute,
   AuthenticatedRubricRoute: AuthenticatedRubricRoute,
+  AuthenticatedSchoolsRoute: AuthenticatedSchoolsRoute,
   AuthenticatedStructureRoute: AuthenticatedStructureRoute,
   AuthenticatedTeamRoute: AuthenticatedTeamRoute,
   AuthenticatedThinkingToolsRoute: AuthenticatedThinkingToolsRoute,

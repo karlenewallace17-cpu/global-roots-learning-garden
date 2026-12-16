@@ -43,6 +43,13 @@
       "when": 1797440000000,
       "tag": "0005_teacher_role_and_trigger_grants",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797450000000,
+      "tag": "0006_schools_and_licences",
+      "breakpoints": true
     }
   ]
 }

@@ -2,6 +2,7 @@ import { queryOptions } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import type { Database, Tables } from "@/integrations/supabase/types";
 import { KIND_VALUES } from "./content";
+import { loadMySchools, type MySchool } from "./schools";
 
 export type ContentItem = Tables<"content_items">;
 export type Level = Tables<"levels">;
@@ -35,10 +36,14 @@ export const myAccessQuery = queryOptions({
   queryFn: async () => {
     const { data: u } = await supabase.auth.getUser();
     const user = u.user;
-    if (!user) return { userId: null, email: null, roles: [] as AppRole[], profile: null };
-    const roles = await must(supabase.from("user_roles").select("role").eq("user_id", user.id));
+    if (!user) return { userId: null, email: null, roles: [] as AppRole[], profile: null, schools: [] as MySchool[], licenceEnded: false };
+    const roleRows = await must(supabase.from("user_roles").select("role").eq("user_id", user.id));
     const { data: profile } = await supabase.from("profiles").select("*").eq("id", user.id).maybeSingle();
-    return { userId: user.id, email: user.email ?? null, roles: roles.map((r) => r.role), profile };
+    const schools = await loadMySchools(user.id);
+    const all = roleRows.map((r) => r.role);
+    // A teacher who only belongs to schools whose licence has ended loses access (the database enforces the same rule).
+    const licenceEnded = all.length > 0 && all.every((r) => r === "teacher") && schools.length > 0 && !schools.some((x) => x.current);
+    return { userId: user.id, email: user.email ?? null, roles: licenceEnded ? [] : all, profile, schools, licenceEnded };
   },
 });
 

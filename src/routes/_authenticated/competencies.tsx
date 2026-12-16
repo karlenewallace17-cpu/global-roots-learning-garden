@@ -23,6 +23,7 @@ import { CompetencyForm } from "@/components/competencies/CompetencyForm";
 import { CompetencyImport } from "@/components/competencies/CompetencyImport";
 import { StudioNav } from "@/components/studio/StudioLayout";
 import { Badge } from "@/components/ui/badge";
+import { WaitingForAccess } from "@/components/studio/JoinSchool";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -148,7 +149,7 @@ function CompetenciesPage() {
     await navigate({ to: "/auth", replace: true });
   }
 
-  if (!roles.length) return <div className="min-h-screen bg-background p-8"><p>Your account is waiting for an administrator to grant access.</p><Button asChild className="mt-4"><Link to="/dashboard">Back to dashboard</Link></Button></div>;
+  if (!roles.length) return <WaitingForAccess />;
 
   return (
     <div className="min-h-screen bg-background">
