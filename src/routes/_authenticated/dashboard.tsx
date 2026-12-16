@@ -6,6 +6,7 @@ import { competenciesQuery } from "@/lib/competencies";
 import { DAYS, kindDef, parseBody } from "@/lib/content";
 import { StudioNav } from "@/components/studio/StudioLayout";
 import { Logo } from "@/components/Logo";
+import { WaitingForAccess } from "@/components/studio/JoinSchool";
 import { Button } from "@/components/ui/button";
 
 export const Route = createFileRoute("/_authenticated/dashboard")({
@@ -52,9 +53,9 @@ function Dashboard() {
           <Button variant="outline" size="sm" onClick={signOut}>Sign out</Button>
         </div>
       </header>
-      <StudioNav roles={me.roles} />
+      <StudioNav roles={me.roles} schoolAdmin={me.schools.some((x) => x.isSchoolAdmin)} />
       {me.roles.length === 0 ? (
-        <p className="p-8">Your account is waiting for an administrator to grant access.</p>
+        <WaitingForAccess licenceEnded={me.licenceEnded} showBack={false} />
       ) : (
         <Progress />
       )}

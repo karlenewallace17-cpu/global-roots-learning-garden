@@ -29,10 +29,10 @@ import { contentQuery, myAccessQuery, structureQuery, type AppRole } from "@/lib
 import { Route as CompetenciesRoute } from "@/routes/_authenticated/competencies";
 import { Route as DashboardRoute } from "@/routes/_authenticated/dashboard";
 
-type Access = { userId: string; email: string; roles: AppRole[]; profile: null };
+type Access = { userId: string; email: string; roles: AppRole[]; profile: null; schools: []; licenceEnded: boolean };
 
 function access(roles: AppRole[]): Access {
-  return { userId: "u1", email: "teacher@example.org", roles, profile: null };
+  return { userId: "u1", email: "teacher@example.org", roles, profile: null, schools: [], licenceEnded: false };
 }
 
 function seededClient(roles: AppRole[]) {

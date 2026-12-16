@@ -608,6 +608,73 @@ export type Database = {
         }
         Relationships: []
       }
+      schools: {
+        Row: {
+          active: boolean
+          contact_email: string | null
+          created_at: string
+          expires_on: string
+          id: string
+          invite_code: string
+          name: string
+          notes: string | null
+          seat_limit: number
+        }
+        ComputedFields: never
+        Insert: {
+          active?: boolean
+          contact_email?: string | null
+          created_at?: string
+          expires_on: string
+          id?: string
+          invite_code: string
+          name: string
+          notes?: string | null
+          seat_limit?: number
+        }
+        Update: {
+          active?: boolean
+          contact_email?: string | null
+          created_at?: string
+          expires_on?: string
+          id?: string
+          invite_code?: string
+          name?: string
+          notes?: string | null
+          seat_limit?: number
+        }
+        Relationships: []
+      }
+      school_members: {
+        Row: {
+          is_school_admin: boolean
+          joined_at: string
+          school_id: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          is_school_admin?: boolean
+          joined_at?: string
+          school_id: string
+          user_id: string
+        }
+        Update: {
+          is_school_admin?: boolean
+          joined_at?: string
+          school_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "school_members_school_id_fkey"
+            columns: ["school_id"]
+            isOneToOne: false
+            referencedRelation: "schools"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       user_roles: {
         Row: {
           created_at: string
@@ -668,6 +735,20 @@ export type Database = {
       }
       import_competencies: { Args: { payload: Json }; Returns: number }
       is_staff: { Args: { _user_id: string }; Returns: boolean }
+      can_view: { Args: { _user_id: string }; Returns: boolean }
+      redeem_school_code: { Args: { _code: string }; Returns: string }
+      remove_school_member: { Args: { _school_id: string; _user_id: string }; Returns: undefined }
+      school_is_current: { Args: { _school_id: string }; Returns: boolean }
+      school_roster: {
+        Args: { _school_id: string }
+        Returns: {
+          display_name: string | null
+          email: string | null
+          is_school_admin: boolean
+          joined_at: string
+          user_id: string
+        }[]
+      }
     }
     Enums: {
       app_role: "admin" | "editor" | "reviewer" | "teacher"
