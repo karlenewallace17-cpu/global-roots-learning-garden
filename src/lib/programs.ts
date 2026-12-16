@@ -27,10 +27,10 @@ export const PROGRAMS: Program[] = [
     internal: "/thinking-tools",
   },
   {
-    name: "KELO Reading",
-    ages: "Early readers",
+    name: "Global Roots Literacy & Assessment Hub",
+    ages: "Grades 1, 3 and 4",
     description:
-      "Structured phonics: placement test, leveled lessons, sound dictation, teacher dashboard.",
+      "Placement test, structured phonics lessons, fluency checks, Patwa–SJE bridge and MoESYI-style practice.",
     status: "coming_soon",
   },
   {
