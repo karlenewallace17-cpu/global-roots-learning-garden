@@ -16,6 +16,7 @@ interface NavItem {
 
 export const STUDIO_NAV: NavItem[] = [
   { to: "/dashboard", label: "Dashboard" },
+  { to: "/programs", label: "Programs" },
   { to: "/calendar", label: "Calendar" },
   { to: "/content", label: "Lesson plans", group: "plans" },
   { to: "/content", label: "STEM & AI", group: "activities" },
@@ -23,6 +24,7 @@ export const STUDIO_NAV: NavItem[] = [
   { to: "/content", label: "Resources", group: "library" },
   { to: "/competencies", label: "Competencies" },
   { to: "/rubric", label: "BrightSteps" },
+  { to: "/thinking-tools", label: "Thinking Tools" },
   { to: "/review", label: "Review" },
   { to: "/transfer", label: "Import / export" },
   { to: "/structure", label: "Structure" },
