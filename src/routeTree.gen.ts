@@ -17,10 +17,12 @@ import { Route as AuthenticatedCompetenciesRouteImport } from './routes/_authent
 import { Route as AuthenticatedContentRouteImport } from './routes/_authenticated/content'
 import { Route as AuthenticatedDashboardRouteImport } from './routes/_authenticated/dashboard'
 import { Route as AuthenticatedIntegrationsRouteImport } from './routes/_authenticated/integrations'
+import { Route as AuthenticatedProgramsRouteImport } from './routes/_authenticated/programs'
 import { Route as AuthenticatedReviewRouteImport } from './routes/_authenticated/review'
 import { Route as AuthenticatedRubricRouteImport } from './routes/_authenticated/rubric'
 import { Route as AuthenticatedStructureRouteImport } from './routes/_authenticated/structure'
 import { Route as AuthenticatedTeamRouteImport } from './routes/_authenticated/team'
+import { Route as AuthenticatedThinkingToolsRouteImport } from './routes/_authenticated/thinking-tools'
 import { Route as AuthenticatedTransferRouteImport } from './routes/_authenticated/transfer'
 
 const IndexRoute = IndexRouteImport.update({
@@ -64,6 +66,11 @@ const AuthenticatedIntegrationsRoute =
     path: '/integrations',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedProgramsRoute = AuthenticatedProgramsRouteImport.update({
+  id: '/programs',
+  path: '/programs',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedReviewRoute = AuthenticatedReviewRouteImport.update({
   id: '/review',
   path: '/review',
@@ -84,6 +91,12 @@ const AuthenticatedTeamRoute = AuthenticatedTeamRouteImport.update({
   path: '/team',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedThinkingToolsRoute =
+  AuthenticatedThinkingToolsRouteImport.update({
+    id: '/thinking-tools',
+    path: '/thinking-tools',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedTransferRoute = AuthenticatedTransferRouteImport.update({
   id: '/transfer',
   path: '/transfer',
@@ -98,10 +111,12 @@ export interface FileRoutesByFullPath {
   '/content': typeof AuthenticatedContentRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
   '/integrations': typeof AuthenticatedIntegrationsRoute
+  '/programs': typeof AuthenticatedProgramsRoute
   '/review': typeof AuthenticatedReviewRoute
   '/rubric': typeof AuthenticatedRubricRoute
   '/structure': typeof AuthenticatedStructureRoute
   '/team': typeof AuthenticatedTeamRoute
+  '/thinking-tools': typeof AuthenticatedThinkingToolsRoute
   '/transfer': typeof AuthenticatedTransferRoute
 }
 export interface FileRoutesByTo {
@@ -112,10 +127,12 @@ export interface FileRoutesByTo {
   '/content': typeof AuthenticatedContentRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
   '/integrations': typeof AuthenticatedIntegrationsRoute
+  '/programs': typeof AuthenticatedProgramsRoute
   '/review': typeof AuthenticatedReviewRoute
   '/rubric': typeof AuthenticatedRubricRoute
   '/structure': typeof AuthenticatedStructureRoute
   '/team': typeof AuthenticatedTeamRoute
+  '/thinking-tools': typeof AuthenticatedThinkingToolsRoute
   '/transfer': typeof AuthenticatedTransferRoute
 }
 export interface FileRoutesById {
@@ -128,10 +145,12 @@ export interface FileRoutesById {
   '/_authenticated/content': typeof AuthenticatedContentRoute
   '/_authenticated/dashboard': typeof AuthenticatedDashboardRoute
   '/_authenticated/integrations': typeof AuthenticatedIntegrationsRoute
+  '/_authenticated/programs': typeof AuthenticatedProgramsRoute
   '/_authenticated/review': typeof AuthenticatedReviewRoute
   '/_authenticated/rubric': typeof AuthenticatedRubricRoute
   '/_authenticated/structure': typeof AuthenticatedStructureRoute
   '/_authenticated/team': typeof AuthenticatedTeamRoute
+  '/_authenticated/thinking-tools': typeof AuthenticatedThinkingToolsRoute
   '/_authenticated/transfer': typeof AuthenticatedTransferRoute
 }
 export interface FileRouteTypes {
@@ -144,10 +163,12 @@ export interface FileRouteTypes {
     | '/content'
     | '/dashboard'
     | '/integrations'
+    | '/programs'
     | '/review'
     | '/rubric'
     | '/structure'
     | '/team'
+    | '/thinking-tools'
     | '/transfer'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -158,10 +179,12 @@ export interface FileRouteTypes {
     | '/content'
     | '/dashboard'
     | '/integrations'
+    | '/programs'
     | '/review'
     | '/rubric'
     | '/structure'
     | '/team'
+    | '/thinking-tools'
     | '/transfer'
   id:
     | '__root__'
@@ -173,10 +196,12 @@ export interface FileRouteTypes {
     | '/_authenticated/content'
     | '/_authenticated/dashboard'
     | '/_authenticated/integrations'
+    | '/_authenticated/programs'
     | '/_authenticated/review'
     | '/_authenticated/rubric'
     | '/_authenticated/structure'
     | '/_authenticated/team'
+    | '/_authenticated/thinking-tools'
     | '/_authenticated/transfer'
   fileRoutesById: FileRoutesById
 }
@@ -244,6 +269,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedIntegrationsRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/programs': {
+      id: '/_authenticated/programs'
+      path: '/programs'
+      fullPath: '/programs'
+      preLoaderRoute: typeof AuthenticatedProgramsRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/review': {
       id: '/_authenticated/review'
       path: '/review'
@@ -272,6 +304,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedTeamRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/thinking-tools': {
+      id: '/_authenticated/thinking-tools'
+      path: '/thinking-tools'
+      fullPath: '/thinking-tools'
+      preLoaderRoute: typeof AuthenticatedThinkingToolsRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/transfer': {
       id: '/_authenticated/transfer'
       path: '/transfer'
@@ -288,10 +327,12 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedContentRoute: typeof AuthenticatedContentRoute
   AuthenticatedDashboardRoute: typeof AuthenticatedDashboardRoute
   AuthenticatedIntegrationsRoute: typeof AuthenticatedIntegrationsRoute
+  AuthenticatedProgramsRoute: typeof AuthenticatedProgramsRoute
   AuthenticatedReviewRoute: typeof AuthenticatedReviewRoute
   AuthenticatedRubricRoute: typeof AuthenticatedRubricRoute
   AuthenticatedStructureRoute: typeof AuthenticatedStructureRoute
   AuthenticatedTeamRoute: typeof AuthenticatedTeamRoute
+  AuthenticatedThinkingToolsRoute: typeof AuthenticatedThinkingToolsRoute
   AuthenticatedTransferRoute: typeof AuthenticatedTransferRoute
 }
 
@@ -301,10 +342,12 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedContentRoute: AuthenticatedContentRoute,
   AuthenticatedDashboardRoute: AuthenticatedDashboardRoute,
   AuthenticatedIntegrationsRoute: AuthenticatedIntegrationsRoute,
+  AuthenticatedProgramsRoute: AuthenticatedProgramsRoute,
   AuthenticatedReviewRoute: AuthenticatedReviewRoute,
   AuthenticatedRubricRoute: AuthenticatedRubricRoute,
   AuthenticatedStructureRoute: AuthenticatedStructureRoute,
   AuthenticatedTeamRoute: AuthenticatedTeamRoute,
+  AuthenticatedThinkingToolsRoute: AuthenticatedThinkingToolsRoute,
   AuthenticatedTransferRoute: AuthenticatedTransferRoute,
 }
 
