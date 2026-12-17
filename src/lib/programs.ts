@@ -36,8 +36,10 @@ export const PROGRAMS: Program[] = [
   {
     name: "Global Math Excellence (GME)",
     ages: "K–Grade 5",
-    description: "Caribbean-first mathematics with mastery, mental maths and problem-solving.",
-    status: "coming_soon",
+    description:
+      "Caribbean-first mathematics with mastery, mental maths and problem-solving, plus K–5 reading checks (pilot).",
+    status: "live",
+    url: "https://gme.globalrootslearning.org",
   },
   {
     name: "Elementa STEM",
