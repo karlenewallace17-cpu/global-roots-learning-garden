@@ -50,6 +50,13 @@
       "when": 1797450000000,
       "tag": "0006_schools_and_licences",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797460000000,
+      "tag": "0007_investigation_titles",
+      "breakpoints": true
     }
   ]
 }
